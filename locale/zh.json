@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Agent 树浮窗",
+    "description": "一张常驻角落的迷你 agent 树：按 workspace → 对话 → subagent 实时展示谁在跑。每行显示该会话正在用的模型与定时任务倒计时，并列出本机 claude/codex CLI 进程及其 codex 子对话。标题栏按钮可切换皮肤、检查更新、收起成胶囊；点行可在 DSH 里打开该会话。只读：数据来自客户端会话表和一个本机只读接口，只有点「检查更新」时才会请求 npm registry。"
+  }
+}

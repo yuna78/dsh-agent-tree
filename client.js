@@ -68,11 +68,359 @@ window.__ModuleLoader__.load({
     };
     const KIND_DOT = { claude: '#d97757', codex: '#10a37f' };
 
+    // ---------------------------------------------------------------- 多语言
+    //
+    // 卡片里所有给人看的字都走 `t()`：
+    //   - 页内卡片：跟随 DSH 客户端的 locale 服务（插件把自己的字典注册进去），
+    //     用户在「设置 → 通用 → 语言」里切换时卡片跟着变；
+    //   - 桌面浮窗 / Node 单测：没有 locale 服务，按浏览器语言猜，猜不到就保持原来的中文。
+    // 英文是字典的 key 全集；中文缺 key 时回退英文，英文再缺就显示 key 本身。
+    const LOCALE_NS = 'dsh-agent-tree';
+
+    const I18N = {
+      zh: {
+        'wait.question.badge': '待答',
+        'wait.question.title': '等你回答 agent 的问题',
+        'wait.approval.badge': '待批',
+        'wait.approval.title': '等你批准一次操作',
+        'wait.plan.badge': '待审',
+        'wait.plan.title': '等你审阅 agent 的计划',
+        'skin.default.name': '默认',
+        'skin.default.desc': '跟随 DSH 主题',
+        'skin.sakura.name': '樱花',
+        'skin.sakura.desc': '粉白 · 樱色点缀',
+        'skin.whale.name': '鲸鱼娘',
+        'skin.whale.desc': 'DeepSeek 蓝 · 海面渐变',
+        'skin.whale-girl.name': '鲸鱼娘·小姑娘',
+        'skin.whale-girl.desc': '天蓝 · 小鲸鱼尾巴',
+        'skin.bamboo.name': '竹林',
+        'skin.bamboo.desc': '水彩翠竹 · 叶影留白',
+        'skin.orchid.name': '兰花',
+        'skin.orchid.desc': '淡紫兰草 · 细叶清芬',
+        'time.justNow': '刚刚',
+        'time.minutesAgo': '{count} 分钟前',
+        'time.hoursAgo': '{count} 小时前',
+        'time.daysAgo': '{count} 天前',
+        'update.check': '检查更新',
+        'update.checking': '正在检查更新…',
+        'update.available': '发现新版本 v{version}（点一下看升级命令）',
+        'update.upToDate': '已是最新 v{version}（点一下重新检查）',
+        'update.failed': '检查更新失败（点一下重试）',
+        'update.http': 'npm registry 返回 HTTP {status}',
+        'update.noVersion': '返回里没有可用的版本号',
+        'update.timeout': '超时（8s），浏览器没等到 npm registry',
+        'update.unknownError': '未知错误',
+        'update.newVersion': '发现新版本 v{version}',
+        'update.current': '当前 v{version}',
+        'update.copy': '复制',
+        'update.copied': '已复制',
+        'update.copyHint': '复制后到终端运行，重启 dsh 并硬刷新页面生效。',
+        'update.releaseNotes': '更新说明 ↗',
+        'update.recheck': '重新检查',
+        'update.upToDateBanner': '已是最新 · v{version}',
+        'update.checkedAgo': '{ago}检查过 npm registry',
+        'update.errorBanner': '检查更新失败',
+        'update.retry': '重试',
+        'update.errorHint': '浏览器拿不到 npm registry（离线或网络被拦）。',
+        'update.idleTitle': '检查插件更新',
+        'update.idleHint': '点一下向 npm registry 查一次最新版本（只读 GET，不带 cookie）。',
+        'label.ungrouped': '未分组',
+        'schedule.title': '{count} 个定时任务',
+        'schedule.titleNext': '{count} 个定时任务，下次 {time}',
+        'model.title': '模型：{model}',
+        'model.inherited': '模型：{model}（继承自上级）',
+        'workspace.count': '{count} 个 workspace',
+        'instance.this': '这个 DSH 实例',
+        'instance.otherCount': '另有 {count} 个会话不在本实例的会话表里',
+        'instance.onlyActive': '只列在跑 / 等你的会话',
+        'instance.count': '{count} 个会话',
+        'instance.countOutside': '{count} 个会话（不在本实例）',
+        'instance.countZero': '0 个会话',
+        'tree.subagentCount': '{count} 个 subagent',
+        'tree.subagentShort': '{count}子',
+        'tree.unnamedSubagent': '子对话',
+        'proc.desktop': '（桌面版）',
+        'proc.claudeDesktop': 'Claude 桌面版',
+        'proc.lastActive': '最后活动 {ago}前',
+        'proc.working': '正在工作',
+        'proc.ago': '{ago}前',
+        'stats.line': '会话 {total} · 子代理 {subagents} · 运行中 {running}（{mode}）',
+        'headline.waiting': '{count} 待处理',
+        'headline.runningShort': '{count} 在跑',
+        'headline.scheduledShort': '{count} 定时',
+        'headline.runningAgents': '{count} 个 agent 在跑',
+        'headline.idle': '空闲',
+        'headline.idleNothing': '空闲 · 没有在跑的任务',
+        'pill.expandAria': '{headline}，展开 Agent Tree Dock',
+        'pill.expandTitle': '点击展开 · 按住拖动位置\n{stats}',
+        'pill.waitingTitle': '{count} 个会话等你处理（提问 / 审批 / 计划审阅）',
+        'pill.runningTitle': '{count} 个 agent 在跑',
+        'pill.scheduledTitle': '{count} 个定时任务待触发',
+        'head.dragTitle': '按住拖动位置\n{stats}',
+        'skin.switch': '切换皮肤',
+        'skin.panel': '皮肤',
+        'update.checkAria': '检查更新',
+        'minimize.title': '收起成胶囊（空闲时也会自动收起）',
+        'minimize.aria': '收起成胶囊',
+        'rows.empty': '当前没有在跑什么。',
+        'rows.more': '还有 {count} 行…',
+        'rows.more.one': '还有 1 行…',
+        'workspace.count.one': '1 个 workspace',
+        'instance.count.one': '1 个会话',
+        'instance.countOutside.one': '1 个会话（不在本实例）',
+        'instance.otherCount.one': '另有 1 个会话不在本实例的会话表里',
+        'tree.subagentCount.one': '1 个 subagent',
+        'schedule.title.one': '1 个定时任务',
+        'schedule.titleNext.one': '1 个定时任务，下次 {time}',
+        'headline.runningAgents.one': '1 个 agent 在跑',
+        'pill.waitingTitle.one': '1 个会话等你处理（提问 / 审批 / 计划审阅）',
+        'pill.runningTitle.one': '1 个 agent 在跑',
+        'pill.scheduledTitle.one': '1 个定时任务待触发',
+      },
+      en: {
+        'wait.question.badge': 'Ask',
+        'wait.question.title': 'Waiting for you to answer the agent',
+        'wait.approval.badge': 'Approve',
+        'wait.approval.title': 'Waiting for you to approve an action',
+        'wait.plan.badge': 'Review',
+        'wait.plan.title': "Waiting for you to review the agent's plan",
+        'skin.default.name': 'Default',
+        'skin.default.desc': 'Follows the DSH theme',
+        'skin.sakura.name': 'Sakura',
+        'skin.sakura.desc': 'Blush white · cherry accents',
+        'skin.whale.name': 'Whale girl',
+        'skin.whale.desc': 'DeepSeek blue · sea gradient',
+        'skin.whale-girl.name': 'Little whale girl',
+        'skin.whale-girl.desc': 'Sky blue · tiny whale tail',
+        'skin.bamboo.name': 'Bamboo grove',
+        'skin.bamboo.desc': 'Watercolor bamboo · leaf shadows',
+        'skin.orchid.name': 'Orchid',
+        'skin.orchid.desc': 'Pale lilac orchid · fine leaves',
+        'time.justNow': 'just now',
+        'time.minutesAgo': '{count} min ago',
+        'time.hoursAgo': '{count} h ago',
+        'time.daysAgo': '{count} d ago',
+        'update.check': 'Check for updates',
+        'update.checking': 'Checking for updates…',
+        'update.available': 'Version v{version} available (click for the upgrade command)',
+        'update.upToDate': 'Up to date v{version} (click to check again)',
+        'update.failed': 'Update check failed (click to retry)',
+        'update.http': 'npm registry returned HTTP {status}',
+        'update.noVersion': 'The response carried no usable version',
+        'update.timeout': 'Timed out after 8s: the browser never reached npm registry',
+        'update.unknownError': 'Unknown error',
+        'update.newVersion': 'Version v{version} available',
+        'update.current': 'Current v{version}',
+        'update.copy': 'Copy',
+        'update.copied': 'Copied',
+        'update.copyHint': 'Run it in a terminal, then restart dsh and hard-refresh the page.',
+        'update.releaseNotes': 'Release notes ↗',
+        'update.recheck': 'Check again',
+        'update.upToDateBanner': 'Up to date · v{version}',
+        'update.checkedAgo': 'npm registry checked {ago}',
+        'update.errorBanner': 'Update check failed',
+        'update.retry': 'Retry',
+        'update.errorHint': 'The browser could not reach npm registry (offline or blocked).',
+        'update.idleTitle': 'Check for plugin updates',
+        'update.idleHint': 'Click to query npm registry once for the latest version (read-only GET, no cookies).',
+        'label.ungrouped': 'Ungrouped',
+        'schedule.title': '{count} scheduled tasks',
+        'schedule.titleNext': '{count} scheduled tasks, next {time}',
+        'model.title': 'Model: {model}',
+        'model.inherited': 'Model: {model} (inherited)',
+        'workspace.count': '{count} workspaces',
+        'instance.this': 'This DSH instance',
+        'instance.otherCount': '{count} more sessions are outside this instance session table',
+        'instance.onlyActive': 'Lists only running / waiting sessions',
+        'instance.count': '{count} sessions',
+        'instance.countOutside': '{count} sessions (not in this instance)',
+        'instance.countZero': '0 sessions',
+        'tree.subagentCount': '{count} subagents',
+        'tree.subagentShort': '{count} sub',
+        'tree.unnamedSubagent': 'subagent',
+        'proc.desktop': ' (desktop)',
+        'proc.claudeDesktop': 'Claude desktop',
+        'proc.lastActive': 'last active {ago} ago',
+        'proc.working': 'working',
+        'proc.ago': '{ago} ago',
+        'stats.line': 'Sessions {total} · Subagents {subagents} · Running {running} ({mode})',
+        'headline.waiting': '{count} waiting',
+        'headline.runningShort': '{count} running',
+        'headline.scheduledShort': '{count} scheduled',
+        'headline.runningAgents': '{count} agents running',
+        'headline.idle': 'Idle',
+        'headline.idleNothing': 'Idle · nothing running',
+        'pill.expandAria': '{headline}, expand Agent Tree Dock',
+        'pill.expandTitle': 'Click to expand · hold to drag\n{stats}',
+        'pill.waitingTitle': '{count} sessions need you (question / approval / plan review)',
+        'pill.runningTitle': '{count} agents running',
+        'pill.scheduledTitle': '{count} scheduled tasks pending',
+        'head.dragTitle': 'Hold to drag\n{stats}',
+        'skin.switch': 'Switch skin',
+        'skin.panel': 'Skins',
+        'update.checkAria': 'Check for updates',
+        'minimize.title': 'Collapse to pill (auto-collapses when idle)',
+        'minimize.aria': 'Collapse to pill',
+        'rows.empty': 'Nothing is running right now.',
+        'rows.more': '+{count} more rows…',
+        'rows.more.one': '+1 more row…',
+        'workspace.count.one': '1 workspace',
+        'instance.count.one': '1 session',
+        'instance.countOutside.one': '1 session (not in this instance)',
+        'instance.otherCount.one': '1 more session is outside this instance session table',
+        'tree.subagentCount.one': '1 subagent',
+        'schedule.title.one': '1 scheduled task',
+        'schedule.titleNext.one': '1 scheduled task, next {time}',
+        'headline.runningAgents.one': '1 agent running',
+        'pill.waitingTitle.one': '1 session needs you (question / approval / plan review)',
+        'pill.runningTitle.one': '1 agent running',
+        'pill.scheduledTitle.one': '1 scheduled task pending',
+      },
+    };
+
+    function localeIdOf(tag) {
+      return typeof tag === 'string' && tag.toLowerCase().indexOf('zh') === 0 ? 'zh' : 'en';
+    }
+
+    /**
+     * 没有 locale 服务时（桌面浮窗 / Node 单测）的猜测：窗口里的浏览器语言优先。
+     * 没有 window.navigator（Node 单测的假 window，或者纯 Node 环境）就保持插件原来的中文。
+     */
+    function detectLocaleId() {
+      if (typeof window !== 'undefined' && window && window.navigator) {
+        const nav = window.navigator;
+        const languages = Array.isArray(nav.languages) ? nav.languages : [];
+        for (const tag of languages) {
+          if (typeof tag === 'string' && tag !== '') return localeIdOf(tag);
+        }
+        if (typeof nav.language === 'string' && nav.language !== '') {
+          return localeIdOf(nav.language);
+        }
+      }
+      return 'zh';
+    }
+
+    let activeLocaleId = detectLocaleId();
+    let translateImpl = null;
+    const localeListeners = new Set();
+
+    function onLocaleChange(listener) {
+      localeListeners.add(listener);
+      return () => localeListeners.delete(listener);
+    }
+
+    function notifyLocale() {
+      for (const listener of [...localeListeners]) {
+        try {
+          listener();
+        } catch (err) {
+          console.warn('[dsh-agent-tree] locale listener failed:', err);
+        }
+      }
+    }
+
+    function fill(template, params) {
+      if (!params) return template;
+      return String(template).replace(/\{(\w+)\}/g, (match, name) =>
+        Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : match,
+      );
+    }
+
+    /** 取一句文案：有 DSH locale 服务就走它的回退链，否则用插件自带的字典。 */
+    function t(key, params) {
+      if (translateImpl !== null) return translateImpl(key, params);
+      const dict = I18N[activeLocaleId] || I18N.en;
+      const text = dict[key] !== undefined ? dict[key] : I18N.en[key] !== undefined ? I18N.en[key] : key;
+      return fill(text, params);
+    }
+
+    /** 取一句带数量的文案：count === 1 用 `key.one`（英文单复数），其余用 key。 */
+    function tn(key, count, params) {
+      const merged = params === undefined ? { count } : { count, ...params };
+      return t(count === 1 ? `${key}.one` : key, merged);
+    }
+
+    /** 只给测试用：没有 locale 服务时切换语言。 */
+    function setActiveLocale(id) {
+      activeLocaleId = localeIdOf(id);
+      notifyLocale();
+    }
+
+    /**
+     * 把字典注册进 DSH 客户端的 locale 服务，并订阅语言切换。
+     * 服务不存在（桌面浮窗 / Node 单测）时保持自己的字典，不报错。
+     */
+    function attachLocale(ctx) {
+      let service = null;
+      try {
+        service = typeof ctx.get === 'function' ? ctx.get('locale') : ctx.locale;
+      } catch (err) {
+        service = null;
+      }
+      if (!service || typeof service.bind !== 'function') return;
+      translateImpl = service.bind(LOCALE_NS);
+      ctx.effect(() => {
+        const disposers = [];
+        if (typeof service.register === 'function') {
+          try {
+            disposers.push(service.register(LOCALE_NS, { zh: I18N.zh, en: I18N.en }));
+          } catch (err) {
+            console.warn('[dsh-agent-tree] locale registration failed:', err);
+          }
+        }
+        const sync = () => {
+          try {
+            const snapshot = typeof service.getLocale === 'function' ? service.getLocale() : null;
+            if (snapshot && typeof snapshot.active === 'string') activeLocaleId = localeIdOf(snapshot.active);
+          } catch (err) {
+            /* 读不到就沿用上一次的语言 */
+          }
+          notifyLocale();
+        };
+        if (typeof service.subscribe === 'function') {
+          try {
+            disposers.push(service.subscribe(sync));
+          } catch (err) {
+            console.warn('[dsh-agent-tree] locale subscription failed:', err);
+          }
+        }
+        sync();
+        return () => {
+          translateImpl = null;
+          for (const dispose of disposers) {
+            try {
+              dispose();
+            } catch (err) {
+              /* 卸载路径上不抛错 */
+            }
+          }
+        };
+      }, 'dsh-agent-tree: locale');
+    }
+
+    /** 语言切换后让卡片重渲染一次（MiniInner 里调用）。 */
+    function useLocaleRevision() {
+      const [, bump] = React.useState(0);
+      React.useEffect(() => onLocaleChange(() => bump((value) => value + 1)), []);
+    }
+
     /** 需要你拍板的状态：琥珀色，和「在跑」的绿/蓝明确区分。 */
     const WAIT = {
-      question: { color: 'var(--dat-wait, #d97706)', badge: '待答', title: '等你回答 agent 的问题' },
-      approval: { color: 'var(--dat-wait, #d97706)', badge: '待批', title: '等你批准一次操作' },
-      'plan-review': { color: 'var(--dat-wait, #d97706)', badge: '待审', title: '等你审阅 agent 的计划' },
+      question: {
+        color: 'var(--dat-wait, #d97706)',
+        badgeKey: 'wait.question.badge',
+        titleKey: 'wait.question.title',
+      },
+      approval: {
+        color: 'var(--dat-wait, #d97706)',
+        badgeKey: 'wait.approval.badge',
+        titleKey: 'wait.approval.title',
+      },
+      'plan-review': {
+        color: 'var(--dat-wait, #d97706)',
+        badgeKey: 'wait.plan.badge',
+        titleKey: 'wait.plan.title',
+      },
     };
     const WAIT_ORDER = { question: 0, approval: 1, 'plan-review': 2 };
 
@@ -129,16 +477,16 @@ window.__ModuleLoader__.load({
     const SKINS = [
       {
         id: 'default',
-        name: '默认',
-        desc: '跟随 DSH 主题',
+        nameKey: 'skin.default.name',
+        descKey: 'skin.default.desc',
         icon: 'tree',
         light: {},
         dark: {},
       },
       {
         id: 'sakura',
-        name: '樱花',
-        desc: '粉白 · 樱色点缀',
+        nameKey: 'skin.sakura.name',
+        descKey: 'skin.sakura.desc',
         icon: 'sakura',
         light: {
           '--dat-surface': '#fffafc',
@@ -183,8 +531,8 @@ window.__ModuleLoader__.load({
       },
       {
         id: 'whale',
-        name: '鲸鱼娘',
-        desc: 'DeepSeek 蓝 · 海面渐变',
+        nameKey: 'skin.whale.name',
+        descKey: 'skin.whale.desc',
         icon: 'whale',
         light: {
           '--dat-surface': '#f7fbff',
@@ -227,8 +575,8 @@ window.__ModuleLoader__.load({
       },
       {
         id: 'whale-girl',
-        name: '鲸鱼娘·小姑娘',
-        desc: '天蓝 · 小鲸鱼尾巴',
+        nameKey: 'skin.whale-girl.name',
+        descKey: 'skin.whale-girl.desc',
         icon: 'whale-girl',
         light: {
           '--dat-surface': '#f8fcff',
@@ -269,8 +617,8 @@ window.__ModuleLoader__.load({
       },
       {
         id: 'bamboo',
-        name: '竹林',
-        desc: '水彩翠竹 · 叶影留白',
+        nameKey: 'skin.bamboo.name',
+        descKey: 'skin.bamboo.desc',
         icon: 'bamboo',
         light: {
           '--dat-surface': '#f9fdf6',
@@ -314,8 +662,8 @@ window.__ModuleLoader__.load({
       },
       {
         id: 'orchid',
-        name: '兰花',
-        desc: '淡紫兰草 · 细叶清芬',
+        nameKey: 'skin.orchid.name',
+        descKey: 'skin.orchid.desc',
         icon: 'orchid',
         light: {
           '--dat-surface': '#fdfbfe',
@@ -441,6 +789,9 @@ window.__ModuleLoader__.load({
         const skin = sanitizeSkin(raw);
         if (skin === null || seen.has(skin.id)) return;
         seen.add(skin.id);
+        // 内置皮肤的名字/说明走字典；DIY 皮肤用注册方自己给的 name/desc。
+        if (raw && typeof raw.nameKey === 'string') skin.name = t(raw.nameKey);
+        if (raw && typeof raw.descKey === 'string') skin.desc = t(raw.descKey);
         out.push(skin);
       };
       for (const raw of SKINS) push(raw);
@@ -593,21 +944,21 @@ window.__ModuleLoader__.load({
     function checkedAgoLabel(at, now) {
       if (!Number.isFinite(at) || at <= 0) return '';
       const diff = Math.max(0, now - at);
-      if (diff < 60 * 1000) return '刚刚';
+      if (diff < 60 * 1000) return t('time.justNow');
       const minutes = Math.floor(diff / 60000);
-      if (minutes < 60) return `${minutes} 分钟前`;
+      if (minutes < 60) return t('time.minutesAgo', { count: minutes });
       const hours = Math.floor(minutes / 60);
-      if (hours < 24) return `${hours} 小时前`;
-      return `${Math.floor(hours / 24)} 天前`;
+      if (hours < 24) return t('time.hoursAgo', { count: hours });
+      return t('time.daysAgo', { count: Math.floor(hours / 24) });
     }
 
     /** 按钮的 tooltip：检查中 / 有新版 / 已最新 / 失败，各说各的。 */
     function updateButtonTitle(state, available) {
-      if (!state || state.phase === 'checking') return '正在检查更新…';
-      if (available) return `发现新版本 v${state.latest}（点一下看升级命令）`;
-      if (state.phase === 'latest') return `已是最新 v${PLUGIN_VERSION}（点一下重新检查）`;
-      if (state.phase === 'error') return '检查更新失败（点一下重试）';
-      return '检查更新';
+      if (!state || state.phase === 'checking') return t('update.checking');
+      if (available) return t('update.available', { version: state.latest });
+      if (state.phase === 'latest') return t('update.upToDate', { version: PLUGIN_VERSION });
+      if (state.phase === 'error') return t('update.failed');
+      return t('update.check');
     }
 
     // ------------------------------------------------------------------ 纯函数
@@ -674,7 +1025,7 @@ window.__ModuleLoader__.load({
     }
 
     function workspaceLabel(ws) {
-      if (!ws) return '未分组';
+      if (!ws) return t('label.ungrouped');
       const title = typeof ws.title === 'string' ? ws.title.trim() : '';
       return title.length > 0 ? title : baseName(ws.path) || String(ws.workspaceId);
     }
@@ -906,9 +1257,11 @@ window.__ModuleLoader__.load({
       return {
         mark: '\u23f0',
         label,
-        title: `${scheduled.count} 个定时任务${
-          Number.isFinite(scheduled.nextAt) ? `，下次 ${new Date(scheduled.nextAt).toLocaleString()}` : ''
-        }`,
+        title: Number.isFinite(scheduled.nextAt)
+          ? tn('schedule.titleNext', scheduled.count, {
+              time: new Date(scheduled.nextAt).toLocaleString(),
+            })
+          : tn('schedule.title', scheduled.count),
       };
     }
 
@@ -1697,7 +2050,7 @@ window.__ModuleLoader__.load({
       return h(
         'span',
         {
-          title: inherited ? `模型：${text}（继承自上级）` : `模型：${text}`,
+          title: inherited ? t('model.inherited', { model: text }) : t('model.title', { model: text }),
           style: {
             flex: 'none',
             maxWidth: 68,
@@ -1742,7 +2095,7 @@ window.__ModuleLoader__.load({
       return h(
         'span',
         {
-          title: info.title,
+          title: t(info.titleKey),
           style: {
             flex: 'none',
             fontSize: 8.5,
@@ -1755,11 +2108,12 @@ window.__ModuleLoader__.load({
             background: 'var(--dat-wait-soft, rgba(217,119,6,.14))',
           },
         },
-        info.badge,
+        t(info.badgeKey),
       );
     }
 
     function MiniInner({ tree, onOpen, mode, processes, instances, sessions, statuses }) {
+      useLocaleRevision();
       const [manualCollapsed, setManualCollapsed] = React.useState(null);
       const collapsed =
         manualCollapsed === null ? tree.running === 0 && tree.scheduled === 0 && tree.waiting === 0 : manualCollapsed;
@@ -1915,12 +2269,12 @@ window.__ModuleLoader__.load({
         if (controller) options.signal = controller.signal;
         fetch(NPM_LATEST_URL, options)
           .then((response) => {
-            if (!response.ok) throw new Error(`npm registry 返回 HTTP ${response.status}`);
+            if (!response.ok) throw new Error(t('update.http', { status: response.status }));
             return response.json();
           })
           .then((payload) => {
             const latest = payload && typeof payload.version === 'string' ? payload.version : '';
-            if (!parseVersion(latest)) throw new Error('返回里没有可用的版本号');
+            if (!parseVersion(latest)) throw new Error(t('update.noVersion'));
             const at = Date.now();
             saveUpdateCache({ latest, at });
             finish({
@@ -1933,8 +2287,8 @@ window.__ModuleLoader__.load({
           .catch((err) => {
             const timedOut = err && err.name === 'AbortError';
             const message = timedOut
-              ? '超时（8s），浏览器没等到 npm registry'
-              : String((err && err.message) || err || '未知错误');
+              ? t('update.timeout')
+              : String((err && err.message) || err || t('update.unknownError'));
             finish({
               phase: 'error',
               latest: updateCheck.latest,
@@ -1985,7 +2339,7 @@ window.__ModuleLoader__.load({
               'div',
               { key: 'head', className: 'dsh-agent-tree-uprow' },
               h('span', { className: 'dsh-agent-tree-upspin' }, h(RefreshIcon, { size: 11 })),
-              h('span', { className: 'dsh-agent-tree-uptitle' }, '正在检查更新…'),
+              h('span', { className: 'dsh-agent-tree-uptitle' }, t('update.checking')),
               h('span', { className: 'dsh-agent-tree-upnote' }, 'npm registry'),
             ),
           );
@@ -1994,8 +2348,8 @@ window.__ModuleLoader__.load({
             h(
               'div',
               { key: 'head', className: 'dsh-agent-tree-uprow' },
-              h('span', { className: 'dsh-agent-tree-uptitle' }, `发现新版本 v${updateCheck.latest}`),
-              h('span', { className: 'dsh-agent-tree-upnote' }, `当前 v${PLUGIN_VERSION}`),
+              h('span', { className: 'dsh-agent-tree-uptitle' }, t('update.newVersion', { version: updateCheck.latest })),
+              h('span', { className: 'dsh-agent-tree-upnote' }, t('update.current', { version: PLUGIN_VERSION })),
             ),
             h(
               'div',
@@ -2004,13 +2358,13 @@ window.__ModuleLoader__.load({
               h(
                 'button',
                 { type: 'button', className: 'dsh-agent-tree-upcopy', onClick: copyUpgradeCommand },
-                updateCopied ? '已复制' : '复制',
+                updateCopied ? t('update.copied') : t('update.copy'),
               ),
             ),
             h(
               'div',
               { key: 'note', className: 'dsh-agent-tree-upnote' },
-              '复制后到终端运行，重启 dsh 并硬刷新页面生效。',
+              t('update.copyHint'),
             ),
             h(
               'div',
@@ -2023,12 +2377,12 @@ window.__ModuleLoader__.load({
                   target: '_blank',
                   rel: 'noreferrer noopener',
                 },
-                '更新说明 ↗',
+                t('update.releaseNotes'),
               ),
               h(
                 'button',
                 { type: 'button', className: 'dsh-agent-tree-upcopy', onClick: runUpdateCheck },
-                '重新检查',
+                t('update.recheck'),
               ),
             ),
           );
@@ -2039,12 +2393,12 @@ window.__ModuleLoader__.load({
               'div',
               { key: 'head', className: 'dsh-agent-tree-uprow' },
               h('span', { className: 'dsh-agent-tree-upok' }, h(CheckIcon, { size: 11 })),
-              h('span', { className: 'dsh-agent-tree-uptitle' }, `已是最新 · v${PLUGIN_VERSION}`),
+              h('span', { className: 'dsh-agent-tree-uptitle' }, t('update.upToDateBanner', { version: PLUGIN_VERSION })),
             ),
             h(
               'div',
               { key: 'note', className: 'dsh-agent-tree-upnote' },
-              `${ago === '' ? '刚刚' : ago}检查过 npm registry`,
+              t('update.checkedAgo', { ago: ago === '' ? t('time.justNow') : ago }),
             ),
           );
         } else if (phase === 'error') {
@@ -2052,17 +2406,17 @@ window.__ModuleLoader__.load({
             h(
               'div',
               { key: 'head', className: 'dsh-agent-tree-uprow' },
-              h('span', { className: 'dsh-agent-tree-uptitle' }, '检查更新失败'),
+              h('span', { className: 'dsh-agent-tree-uptitle' }, t('update.errorBanner')),
               h(
                 'button',
                 { type: 'button', className: 'dsh-agent-tree-upcopy', onClick: runUpdateCheck },
-                '重试',
+                t('update.retry'),
               ),
             ),
             h(
               'div',
               { key: 'note', className: 'dsh-agent-tree-upnote' },
-              updateCheck.error || '浏览器拿不到 npm registry（离线或网络被拦）。',
+              updateCheck.error || t('update.errorHint'),
             ),
           );
         } else {
@@ -2070,13 +2424,13 @@ window.__ModuleLoader__.load({
             h(
               'div',
               { key: 'head', className: 'dsh-agent-tree-uprow' },
-              h('span', { className: 'dsh-agent-tree-uptitle' }, '检查插件更新'),
-              h('span', { className: 'dsh-agent-tree-upnote' }, `当前 v${PLUGIN_VERSION}`),
+              h('span', { className: 'dsh-agent-tree-uptitle' }, t('update.idleTitle')),
+              h('span', { className: 'dsh-agent-tree-upnote' }, t('update.current', { version: PLUGIN_VERSION })),
             ),
             h(
               'div',
               { key: 'note', className: 'dsh-agent-tree-upnote' },
-              '点一下向 npm registry 查一次最新版本（只读 GET，不带 cookie）。',
+              t('update.idleHint'),
             ),
           );
         }
@@ -2284,7 +2638,7 @@ window.__ModuleLoader__.load({
             key: rootKey,
             className: 'dsh-agent-tree-mini-row',
             onClick: () => toggle(rootKey),
-            title: '这个 DSH 实例',
+            title: t('instance.this'),
             style: {
               display: 'flex',
               alignItems: 'center',
@@ -2304,7 +2658,7 @@ window.__ModuleLoader__.load({
           h(
             'span',
             { style: { flex: 'none', fontSize: 9.5, color: 'var(--dat-muted, var(--dsw-alias-label-tertiary))' } },
-            `${tree.groups.length} 个 workspace`,
+            tn('workspace.count', tree.groups.length),
           ),
         ),
       );
@@ -2383,8 +2737,8 @@ window.__ModuleLoader__.load({
               title: [
                 instance.label,
                 instance.port === undefined ? '' : instance.url,
-                instance.unknown > 0 ? `另有 ${instance.unknown} 个会话不在本实例的会话表里` : '',
-                '只列在跑 / 等你的会话',
+                instance.unknown > 0 ? tn('instance.otherCount', instance.unknown) : '',
+                t('instance.onlyActive'),
               ]
                 .filter((line) => line !== '')
                 .join('\n'),
@@ -2413,10 +2767,11 @@ window.__ModuleLoader__.load({
               'span',
               { style: { flex: 'none', fontSize: 9.5, color: 'var(--dat-muted, var(--dsw-alias-label-tertiary))' } },
               instance.count > 0
-                ? `${instance.count} 个会话${instance.subagents > 0 ? ` · ${instance.subagents} 子代理` : ''}`
+                ? tn('instance.count', instance.count) +
+                  (instance.subagents > 0 ? ` · ${tn('tree.subagentCount', instance.subagents)}` : '')
                 : instance.unknown > 0
-                  ? `${instance.unknown} 个会话（不在本实例）`
-                  : '0 个会话',
+                  ? tn('instance.countOutside', instance.unknown)
+                  : t('instance.countZero'),
             ),
           ),
         );
@@ -2433,7 +2788,7 @@ window.__ModuleLoader__.load({
                 className: 'dsh-agent-tree-mini-row',
                 onClick: openInstance,
                 title: `${row.title}\n${instance.label}\n${row.id}${
-                  row.subagents > 0 ? `\n${row.subagents} 个 subagent` : ''
+                  row.subagents > 0 ? `\n${tn('tree.subagentCount', row.subagents)}` : ''
                 }`,
                 style: {
                   display: 'flex',
@@ -2478,7 +2833,7 @@ window.__ModuleLoader__.load({
                 ? h(
                     'span',
                     { style: { flex: 'none', fontSize: 9, color: 'var(--dat-muted, var(--dsw-alias-label-tertiary))' } },
-                    `${row.subagents}子`,
+                    t('tree.subagentShort', { count: row.subagents }),
                   )
                 : null,
               h(
@@ -2538,11 +2893,11 @@ window.__ModuleLoader__.load({
                 if (threads.length === 0) return;
                 toggle(procKey);
               },
-              title: `${proc.kind}${proc.desktop ? '（桌面版）' : ''} · pid ${proc.pid}${
+              title: `${proc.kind}${proc.desktop ? t('proc.desktop') : ''} · pid ${proc.pid}${
                 proc.sessionTitle ? `\n${proc.sessionTitle}` : ''
               }${proc.cwd ? `\n${proc.cwd}` : ''}${
                 proc.idleSeconds !== undefined && proc.idleSeconds >= 120
-                  ? `\n最后活动 ${formatElapsed(proc.idleSeconds)}前`
+                  ? `\n${t('proc.lastActive', { ago: formatElapsed(proc.idleSeconds) })}`
                   : ''
               }`,
               style: {
@@ -2563,7 +2918,7 @@ window.__ModuleLoader__.load({
               fontWeight: 600,
               color: 'var(--dat-text, var(--dsw-alias-label-primary))',
             }),
-            clampSpan(proc.label || `pid ${proc.pid}`, {
+            clampSpan(proc.label || (proc.desktop ? t('proc.claudeDesktop') : `pid ${proc.pid}`), {
               fontSize: 10.5,
               color: 'var(--dat-sub, var(--dsw-alias-label-secondary))',
             }),
@@ -2595,7 +2950,7 @@ window.__ModuleLoader__.load({
               {
                 key: `${procKey}:thread:${index}`,
                 title: `${thread.nickname}${thread.agentPath ? `\n${thread.agentPath}` : ''}\n${
-                  thread.running ? '正在工作' : `最后活动 ${formatElapsed(idle)}前`
+                  thread.running ? t('proc.working') : t('proc.lastActive', { ago: formatElapsed(idle) })
                 }`,
                 style: {
                   display: 'flex',
@@ -2607,7 +2962,7 @@ window.__ModuleLoader__.load({
               },
               glyph(`${indent}${connector}`),
               h(Dot, { color: DOT.conversation, active: thread.running === true }),
-              clampSpan(thread.nickname || pathLeaf || '子对话', {
+              clampSpan(thread.nickname || pathLeaf || t('tree.unnamedSubagent'), {
                 flex: 'none',
                 fontSize: 10.5,
                 fontWeight: thread.running === true ? 600 : 500,
@@ -2619,7 +2974,7 @@ window.__ModuleLoader__.load({
               h(
                 'span',
                 { style: { flex: 'none', fontSize: 9.5, color: 'var(--dat-muted, var(--dsw-alias-label-tertiary))', opacity: 0.85 } },
-                thread.running === true ? 'running' : `${formatElapsed(idle)}前`,
+                thread.running === true ? 'running' : t('proc.ago', { ago: formatElapsed(idle) }),
               ),
             ),
           );
@@ -2628,19 +2983,24 @@ window.__ModuleLoader__.load({
 
       const visible = rows.slice(0, MAX_ROWS);
       const stats = tree.stats || { total: 0, subagents: 0, runningLive: 0 };
-      const statsLine = `会话 ${stats.total} · 子代理 ${stats.subagents} · 运行中 ${stats.runningLive}（${mode}）`;
+      const statsLine = t('stats.line', {
+        total: stats.total,
+        subagents: stats.subagents,
+        running: stats.runningLive,
+        mode,
+      });
       // 窗口头只有 288px，还要放三个按钮：副标题用最省的写法，别被省略号吃掉。
       const busyParts = [];
-      if (tree.running > 0) busyParts.push(`${tree.running} 在跑`);
-      if (tree.scheduled > 0) busyParts.push(`${tree.scheduled} 定时`);
+      if (tree.running > 0) busyParts.push(t('headline.runningShort', { count: tree.running }));
+      if (tree.scheduled > 0) busyParts.push(t('headline.scheduledShort', { count: tree.scheduled }));
       const headline =
         tree.waiting > 0
-          ? `${tree.waiting} 待处理${busyParts.length > 0 ? ` · ${busyParts.join(' · ')}` : ''}`
+          ? t('headline.waiting', { count: tree.waiting }) +
+            (busyParts.length > 0 ? ` · ${busyParts.join(' · ')}` : '')
           : busyParts.length > 0
-            ? `${tree.running > 0 ? `${tree.running} 个 agent 在跑` : '空闲'}${
-                tree.scheduled > 0 ? ` · ${tree.scheduled} 定时` : ''
-              }`
-            : '空闲 · 没有在跑的任务';
+            ? (tree.running > 0 ? tn('headline.runningAgents', tree.running) : t('headline.idle')) +
+              (tree.scheduled > 0 ? ` · ${t('headline.scheduledShort', { count: tree.scheduled })}` : '')
+            : t('headline.idleNothing');
 
       const live = tree.running > 0;
       const waiting = tree.waiting > 0;
@@ -2681,8 +3041,8 @@ window.__ModuleLoader__.load({
               role: 'button',
               tabIndex: 0,
               'aria-expanded': false,
-              'aria-label': `${headline}，展开 Agent Tree Dock`,
-              title: `点击展开 · 按住拖动位置\n${statsLine}`,
+              'aria-label': t('pill.expandAria', { headline }),
+              title: t('pill.expandTitle', { stats: statsLine }),
               onPointerDown: beginDrag,
               onClick: () => {
                 if (movedRef.current) return;
@@ -2702,9 +3062,9 @@ window.__ModuleLoader__.load({
                   'span',
                   {
                     className: 'dsh-agent-tree-pill-chip dsh-agent-tree-pill-wait',
-                    title: `${tree.waiting} 个会话等你处理（提问 / 审批 / 计划审阅）`,
+                    title: tn('pill.waitingTitle', tree.waiting),
                   },
-                  `${tree.waiting} 待处理`,
+                  t('headline.waiting', { count: tree.waiting }),
                 )
               : null,
             live
@@ -2712,7 +3072,7 @@ window.__ModuleLoader__.load({
                   'span',
                   {
                     className: 'dsh-agent-tree-pill-chip dsh-agent-tree-pill-agents',
-                    title: `${tree.running} 个 agent 在跑`,
+                    title: tn('pill.runningTitle', tree.running),
                   },
                   h(RobotIcon),
                   h('span', null, String(tree.running)),
@@ -2723,7 +3083,7 @@ window.__ModuleLoader__.load({
                   'span',
                   {
                     className: 'dsh-agent-tree-pill-chip',
-                    title: `${tree.scheduled} 个定时任务待触发`,
+                    title: tn('pill.scheduledTitle', tree.scheduled),
                   },
                   h(ClockIcon),
                   h('span', null, String(tree.scheduled)),
@@ -2772,7 +3132,7 @@ window.__ModuleLoader__.load({
             {
               className: 'dsh-agent-tree-head',
               onPointerDown: beginDrag,
-              title: `按住拖动位置\n${statsLine}`,
+              title: t('head.dragTitle', { stats: statsLine }),
             },
             h('span', { className: 'dsh-agent-tree-head-icon' }, h(SkinGlyph, { skin, size: 15 })),
             h(
@@ -2791,8 +3151,8 @@ window.__ModuleLoader__.load({
               {
                 type: 'button',
                 className: 'dsh-agent-tree-minbtn',
-                title: '切换皮肤',
-                'aria-label': '切换皮肤',
+                title: t('skin.switch'),
+                'aria-label': t('skin.switch'),
                 'aria-expanded': skinMenuOpen ? 'true' : 'false',
                 onPointerDown: (event) => event.stopPropagation(),
                 onClick: (event) => {
@@ -2809,7 +3169,7 @@ window.__ModuleLoader__.load({
                 type: 'button',
                 className: 'dsh-agent-tree-minbtn' + (updateCheck.phase === 'checking' ? ' is-busy' : ''),
                 title: updateButtonTitle(updateCheck, updateAvailable),
-                'aria-label': '检查更新',
+                'aria-label': t('update.checkAria'),
                 'aria-expanded': updatePanelOpen ? 'true' : 'false',
                 onPointerDown: (event) => event.stopPropagation(),
                 onClick: (event) => {
@@ -2829,8 +3189,8 @@ window.__ModuleLoader__.load({
               {
                 type: 'button',
                 className: 'dsh-agent-tree-minbtn',
-                title: '收起成胶囊（空闲时也会自动收起）',
-                'aria-label': '收起成胶囊',
+                title: t('minimize.title'),
+                'aria-label': t('minimize.aria'),
                 onPointerDown: (event) => event.stopPropagation(),
                 onClick: (event) => {
                   event.stopPropagation();
@@ -2845,7 +3205,7 @@ window.__ModuleLoader__.load({
             : skinMenuOpen
             ? h(
                 'div',
-                { className: 'dsh-agent-tree-skinpanel', role: 'menu', 'aria-label': '皮肤' },
+                { className: 'dsh-agent-tree-skinpanel', role: 'menu', 'aria-label': t('skin.panel') },
                 skins.map((item) =>
                   h(
                     'button',
@@ -2886,14 +3246,14 @@ window.__ModuleLoader__.load({
               ? h(
                   'div',
                   { style: { padding: '6px 10px 2px', fontSize: 10, color: 'var(--dat-muted, var(--dsw-alias-label-tertiary))' } },
-                  '当前没有在跑什么。',
+                  t('rows.empty'),
                 )
               : visible,
             rows.length > MAX_ROWS
               ? h(
                   'div',
                   { style: { padding: '2px 8px 0', fontSize: 9.5, color: 'var(--dat-muted, var(--dsw-alias-label-tertiary))' } },
-                  `还有 ${rows.length - MAX_ROWS} 行…`,
+                  tn('rows.more', rows.length - MAX_ROWS),
                 )
               : null,
             h(
@@ -3103,9 +3463,11 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['sessions', 'slots', 'workspaces', 'remote', 'uiWorkspace'],
+      // locale 是硬依赖：等客户端语言服务挂上再 apply，字典才能注册进去（桌面壳不跑 apply，不受影响）。
+      inject: ['sessions', 'slots', 'workspaces', 'remote', 'uiWorkspace', 'locale'],
       apply(ctx) {
         clientCtx = ctx;
+        attachLocale(ctx);
         ensureStyles();
         ensureSkinStyles();
 
@@ -3174,6 +3536,13 @@ window.__ModuleLoader__.load({
         dockThemeTokens,
         dockTreeIds,
         dockPublisherDisabled,
+        I18N,
+        LOCALE_NS,
+        t,
+        tn,
+        setActiveLocale,
+        detectLocaleId,
+        onLocaleChange,
       },
     };
   },

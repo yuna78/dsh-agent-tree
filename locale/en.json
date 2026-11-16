@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Agent tree dock",
+    "description": "An always-on floating card that renders every workspace, conversation and subagent as a live tree. Rows show the model each session uses, scheduled-task countdowns and the local claude/codex CLI processes, with codex subagent threads nested underneath. Click a header button to switch skins, check for updates or collapse the card into a pill; click a row to open that session in DSH. Read-only: it uses the client session store plus one local read-only host route, and only queries npm registry when you click the update button."
+  }
+}
