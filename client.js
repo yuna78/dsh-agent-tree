@@ -159,9 +159,52 @@ window.__ModuleLoader__.load({
       }
     }
 
+    /** foot 页面所在的布局服务（客户端上下文在 apply 时才拿到）。 */
+    function agentTreeLayout() {
+      const ctx = clientCtx;
+      if (!ctx) return null;
+      try {
+        return typeof ctx.get === 'function' ? ctx.get('layout') : ctx.layout;
+      } catch (err) {
+        return null;
+      }
+    }
+
+    /** 打开 foot 页面：选中主区的 Agent Tree 面板。 */
+    function openPage() {
+      setPageOpen(true);
+      const layout = agentTreeLayout();
+      if (layout && typeof layout.selectPanel === 'function') {
+        try {
+          layout.selectPanel(FOOT_ENTRY_ID);
+        } catch (err) {
+          /* 面板还没注册时下一次点击会再试 */
+        }
+      }
+    }
+
+    /** 关闭 foot 页面：主区退回对话。 */
+    function closePage() {
+      setPageOpen(false);
+      const layout = agentTreeLayout();
+      if (layout && typeof layout.selectPanel === 'function') {
+        try {
+          layout.selectPanel(null);
+        } catch (err) {
+          /* 布局服务不可用：页面已经不在 React 里了 */
+        }
+      }
+    }
+
     /** 顶部那枚按钮：dock ↔ foot。 */
     function switchPlacement() {
-      setPlacementMode(placementMode === PLACEMENT_FOOT ? PLACEMENT_DOCK : PLACEMENT_FOOT);
+      const next = placementMode === PLACEMENT_FOOT ? PLACEMENT_DOCK : PLACEMENT_FOOT;
+      if (next === PLACEMENT_DOCK) {
+        closePage();
+      } else {
+        setPageOpen(false);
+      }
+      setPlacementMode(next);
     }
 
     function usePlacementMode() {
@@ -1739,11 +1782,12 @@ window.__ModuleLoader__.load({
         '.dsh-agent-tree-upactions{display:flex;align-items:center;justify-content:space-between;gap:8px}',
         '.dsh-agent-tree-uplink{font-size:9px;font-weight:600;text-decoration:none;color:var(--dat-dot-2,var(--dsw-alias-brand-primary,#4d6bfe))}',
         '.dsh-agent-tree-uplink:hover{text-decoration:underline}',
-        /* ---------------- foot 模式：一整页（模态） ---------------- */
-        '.dsh-agent-tree-page{width:min(560px,100%);max-height:min(80vh,720px);border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,.24);animation:none}',
-        '.dsh-agent-tree-page .dsh-agent-tree-head{cursor:default;padding:12px 14px 10px}',
-        '.dsh-agent-tree-page .dsh-agent-tree-mini-row{padding-left:14px}',
-        '@media (max-width:640px){.dsh-agent-tree-page{width:100%;height:100%;max-height:100%;border-radius:0}}',
+        /* ---------------- foot 模式：主区里的一整页（像 Settings 页） ---------------- */
+        '.dsh-agent-tree-page-host{background:var(--dsw-alias-bg-base,transparent)}',
+        '.dsh-agent-tree-page{flex:1 1 auto;width:100%;height:100%;min-height:0;border:0;border-radius:0;background:transparent;box-shadow:none;animation:none;overflow:hidden}',
+        '.dsh-agent-tree-page .dsh-agent-tree-head{cursor:default;padding:10px 12px 9px 14px}',
+        '.dsh-agent-tree-page .dsh-agent-tree-rows{flex:1 1 auto;min-height:0;max-height:none}',
+        '.dsh-agent-tree-page .dsh-agent-tree-mini-row{padding-left:16px}',
         /* ---------------- 侧栏底部入口（foot 模式） ----------------
            有「设置」触发行时，行/按钮/文字的类名从它现抄（和 tether 一样），
            下面这套只在抄不到参照行时兜底。 */
@@ -2333,7 +2377,7 @@ window.__ModuleLoader__.load({
         const onKeyDown = (event) => {
           if (event.key === 'Escape' || event.key === 'Esc') {
             event.preventDefault();
-            setPageOpen(false);
+            closePage();
           }
         };
         window.addEventListener('keydown', onKeyDown);
@@ -3229,14 +3273,13 @@ window.__ModuleLoader__.load({
       const dotColor = waiting ? WAIT.question.color : live ? DOT.conversation : DOT.idle;
       const rootStyle = isPage
         ? {
-            position: 'fixed',
-            inset: 0,
-            zIndex: 2147483000,
+            width: '100%',
+            height: '100%',
+            minHeight: 0,
+            boxSizing: 'border-box',
             display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '24px',
-            background: 'rgba(0, 0, 0, .32)',
+            flexDirection: 'column',
+            padding: '20px 24px 16px',
           }
         : { position: 'fixed', left: pos.x, top: pos.y, zIndex: 60, userSelect: 'none' };
 
@@ -3355,13 +3398,8 @@ window.__ModuleLoader__.load({
         'div',
         {
           ref: rootRef,
-          className: isPage ? 'dsh-agent-tree-page-mask' : undefined,
+          className: isPage ? 'dsh-agent-tree-page-host' : undefined,
           style: isPage ? rootStyle : { ...rootStyle, width: WIDTH },
-          onMouseDown: isPage
-            ? (event) => {
-                if (event.target === event.currentTarget) setPageOpen(false);
-              }
-            : undefined,
         },
         decorations.length > 0
           ? h('div', { className: 'dsh-agent-tree-decor-layer', 'aria-hidden': 'true' }, decorations)
@@ -3371,8 +3409,7 @@ window.__ModuleLoader__.load({
           {
             className: 'dsh-agent-tree-root dsh-agent-tree-card' + (isPage ? ' dsh-agent-tree-page' : ''),
             'data-skin': skin.id,
-            role: isPage ? 'dialog' : undefined,
-            'aria-modal': isPage ? 'true' : undefined,
+            role: isPage ? 'region' : undefined,
             'aria-label': isPage ? 'Agent Tree' : undefined,
           },
           h(
@@ -3458,7 +3495,7 @@ window.__ModuleLoader__.load({
                     onPointerDown: (event) => event.stopPropagation(),
                     onClick: (event) => {
                       event.stopPropagation();
-                      setPageOpen(false);
+                      closePage();
                     },
                   },
                   h(CloseIcon, { size: 11 }),
@@ -3748,16 +3785,15 @@ window.__ModuleLoader__.load({
         : h(MiniPolled, { open: props && props.open, variant: props && props.variant });
     }
 
-    /**
-     * 总入口：
-     *   - dock：角落的浮动卡
-     *   - foot：侧栏底部入口打开一整页（模态，像 Settings / tether 那样）
-     */
+    /** 浮动卡入口：只有 dock 模式在角落里挂卡；foot 模式的页面走主区座位。 */
     function AgentTreeOverlay(props) {
       const placement = usePlacementMode();
-      const open = usePageOpen();
       if (placement === PLACEMENT_DOCK) return h(Mini, props);
-      if (!open) return null;
+      return null;
+    }
+
+    /** foot 页面：主区座位里的一整页（像 Settings 页，不是弹窗）。 */
+    function AgentTreePageHost(props) {
       return h(Mini, Object.assign({}, props, { variant: 'page' }));
     }
 
@@ -3923,7 +3959,7 @@ window.__ModuleLoader__.load({
             title,
             'aria-label': 'Agent Tree',
             'aria-expanded': open ? 'true' : 'false',
-            onClick: () => setPageOpen(!open),
+            onClick: () => (open ? closePage() : openPage()),
           },
           h(
             'span',
@@ -3958,8 +3994,8 @@ window.__ModuleLoader__.load({
           } catch (err) {
             console.warn('[dsh-agent-tree] openSession failed:', err);
           }
-          // 从页面点行是要去回答会话：把页面收掉，别盖着对话。
-          setPageOpen(false);
+          // 从页面点行是要去回答会话：把页面收掉，主区回到对话。
+          closePage();
         };
 
         ctx.effect(
@@ -3970,10 +4006,16 @@ window.__ModuleLoader__.load({
           'dsh-agent-tree: mini overlay',
         );
 
-        // foot 模式：侧栏底部出现一行「Agent Tree」入口（带状态），点开展开浮动卡。
+        // foot 模式：侧栏底部一行入口 + 主区一整页（点入口打开页面）。
         let disposeFooter = null;
+        let disposePage = null;
         const syncFootEntry = () => {
           if (placementMode === PLACEMENT_FOOT) {
+            if (disposePage === null) {
+              disposePage = ctx.slots.inject('main', () =>
+                ctx.slots.register({ name: 'main', key: FOOT_ENTRY_ID, inject: () => ({ open }) }, AgentTreePageHost),
+              );
+            }
             if (disposeFooter === null) {
               disposeFooter = ctx.slots.inject('sidebar.footer.action', () =>
                 ctx.slots.register(
@@ -3982,20 +4024,49 @@ window.__ModuleLoader__.load({
                 ),
               );
             }
-          } else if (disposeFooter !== null) {
-            disposeFooter();
-            disposeFooter = null;
+          } else {
+            if (pageOpen) closePage();
+            if (disposePage !== null) {
+              disposePage();
+              disposePage = null;
+            }
+            if (disposeFooter !== null) {
+              disposeFooter();
+              disposeFooter = null;
+            }
           }
         };
         syncFootEntry();
         const offPlacement = onPlacementChange(syncFootEntry);
+        // 主区选中项是唯一真相：用户点别处离开页面时，把 pageOpen 也收掉。
+        let offPanels = null;
+        try {
+          const layout = ctx.get('layout');
+          if (layout && layout.panelInfo && typeof layout.panelInfo.subscribe === 'function') {
+            const syncPanel = () => {
+              try {
+                const active = layout.panelInfo.getSnapshot().activePanelId;
+                setPageOpen(active === FOOT_ENTRY_ID);
+              } catch (err) {
+                /* 读不到就保持现状 */
+              }
+            };
+            syncPanel();
+            offPanels = layout.panelInfo.subscribe(syncPanel);
+          }
+        } catch (err) {
+          /* 布局服务不可用时页面仍可从入口打开 */
+        }
         ctx.effect(
           () => () => {
             offPlacement();
+            if (offPanels !== null) offPanels();
             if (disposeFooter !== null) disposeFooter();
+            if (disposePage !== null) disposePage();
             disposeFooter = null;
+            disposePage = null;
           },
-          'dsh-agent-tree: footer entry',
+          'dsh-agent-tree: foot entry + page',
         );
       },
       // 仅供本地单测使用。
@@ -4062,6 +4133,8 @@ window.__ModuleLoader__.load({
         placementMode: () => placementMode,
         setPageOpen,
         isPageOpen: () => pageOpen,
+        openPage,
+        closePage,
         switchPlacement,
         AgentTreeFooterEntry,
       },

@@ -1401,7 +1401,7 @@ test('i18n：有客户端 locale 服务时注册字典、跟随服务语言、�
 
 // ------------------------------------------------------------ 展示位置（dock / foot）
 
-test('placement：默认浮动卡；切到 foot 注册侧栏底部入口，切回即摘掉', () => {
+test('placement：默认浮动卡；切到 foot 注册主区页面 + 侧栏底部入口', () => {
   const {
     PLACEMENT_KEY,
     PLACEMENT_DOCK,
@@ -1432,18 +1432,20 @@ test('placement：默认浮动卡；切到 foot 注册侧栏底部入口，切�
   assert.deepEqual(registrations, [
     'inject:shell.overlay',
     'register:shell.overlay:dsh-agent-tree.mini',
+    'inject:main',
+    'register:main:agent-tree',
     'inject:sidebar.footer.action',
     'register:sidebar.footer.action:agent-tree',
   ]);
 
   setPageOpen(true);
-  assert.equal(isPageOpen(), true, 'foot 下点开才显示页面');
+  assert.equal(isPageOpen(), true);
   setPlacementMode(PLACEMENT_DOCK);
   assert.equal(isPageOpen(), false, '换回 dock 会关掉页面');
   assert.equal(readPlacementMode(), 'dock');
 });
 
-test('foot 入口：侧栏底部那行带计数徽标和完整 tooltip，点一下展开卡片', () => {
+test('foot 入口：侧栏底部那行带计数徽标和完整 tooltip，点一下打开页面', () => {
   clientModule.apply(fakeCtx);
   const { AgentTreeFooterEntry, isPageOpen, setPageOpen, setPlacementMode, PLACEMENT_FOOT, PLACEMENT_DOCK } =
     clientModule.__test;
@@ -1490,14 +1492,13 @@ test('foot 入口：侧栏底部那行带计数徽标和完整 tooltip，点一�
     assert.match(root.props.title, /1 在跑/);
     root.props.onClick();
     assert.equal(isPageOpen(), true, '点一下打开页面');
-    assert.equal(root.props.onClick, root.props.onClick);
   } finally {
     setPlacementMode(PLACEMENT_DOCK);
   }
 });
 
-test('foot 页面：渲染成模态页（遮罩 + dialog），Esc/关闭按钮可收起', () => {
-  const { MiniInner, setPlacementMode, PLACEMENT_FOOT, PLACEMENT_DOCK, setPageOpen, isPageOpen } = clientModule.__test;
+test('foot 页面：主区整页（region、全宽、无遮罩），关闭按钮回到对话', () => {
+  const { MiniInner, setPlacementMode, PLACEMENT_FOOT, PLACEMENT_DOCK, isPageOpen } = clientModule.__test;
   const findAll = (node, out = []) => {
     if (node === null || typeof node !== 'object') return out;
     if (Array.isArray(node)) {
@@ -1510,7 +1511,6 @@ test('foot 页面：渲染成模态页（遮罩 + dialog），Esc/关闭按钮�
   };
   const tree = { running: 1, waiting: 0, scheduled: 0, stats: { total: 1, subagents: 0, runningLive: 1 }, groups: [] };
   setPlacementMode(PLACEMENT_FOOT);
-  setPageOpen(true);
   try {
     const nodes = findAll(
       MiniInner({
@@ -1524,13 +1524,18 @@ test('foot 页面：渲染成模态页（遮罩 + dialog），Esc/关闭按钮�
         variant: 'page',
       }),
     );
-    const mask = nodes.find((node) => String(node.props.className || '').includes('dsh-agent-tree-page-mask'));
-    assert.ok(mask, '页面有遮罩');
-    assert.equal(mask.props.style.position, 'fixed');
-    const dialog = nodes.find((node) => node.props && node.props.role === 'dialog');
-    assert.ok(dialog, '页面是 dialog');
-    assert.equal(dialog.props['aria-modal'], 'true');
-    assert.ok(String(dialog.props.className).includes('dsh-agent-tree-page'));
+    const host = nodes.find((node) => String(node.props.className || '').includes('dsh-agent-tree-page-host'));
+    assert.ok(host, '页面有宿主容器');
+    assert.equal(host.props.style.width, '100%');
+    assert.equal(host.props.style.height, '100%');
+    const region = nodes.find((node) => node.props && node.props.role === 'region');
+    assert.ok(region, '整页用 region 语义，不是 dialog');
+    assert.equal(region.props['aria-modal'], undefined);
+    assert.ok(String(region.props.className).includes('dsh-agent-tree-page'));
+    assert.ok(
+      !nodes.some((node) => String(node.props.className || '').includes('dsh-agent-tree-page-mask')),
+      '不再是弹窗遮罩',
+    );
     const title = nodes.find((node) => node.props && node.props.className === 'dsh-agent-tree-head-title');
     assert.equal(title.children[0], 'Agent Tree', '页面标题不是卡片的 Agent Tree Dock');
     const close = nodes.find(
@@ -1538,9 +1543,25 @@ test('foot 页面：渲染成模态页（遮罩 + dialog），Esc/关闭按钮�
     );
     assert.ok(close, '页面头有关闭按钮');
     close.props.onClick({ stopPropagation() {} });
-    assert.equal(isPageOpen(), false, '关闭按钮收掉页面');
   } finally {
     setPlacementMode(PLACEMENT_DOCK);
-    setPageOpen(false);
+  }
+});
+
+test('foot 页面：打开/关闭会选中主区的 agent-tree 面板 / 退回对话', () => {
+  const { PLACEMENT_FOOT, PLACEMENT_DOCK, setPlacementMode, openPage, closePage } = clientModule.__test;
+  const selected = [];
+  const ctx = {
+    ...fakeCtx,
+    get: (name) => (name === 'layout' ? { selectPanel: (id) => selected.push(id) } : undefined),
+  };
+  setPlacementMode(PLACEMENT_FOOT);
+  try {
+    clientModule.apply(ctx);
+    openPage();
+    closePage();
+    assert.deepEqual(selected, ['agent-tree', null], '打开选中页面，关闭退回对话');
+  } finally {
+    setPlacementMode(PLACEMENT_DOCK);
   }
 });

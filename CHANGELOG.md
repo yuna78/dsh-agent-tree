@@ -11,9 +11,9 @@
 
 - **展示位置：浮动卡 / 侧栏底部**。窗口头新增「收进侧栏」按钮：卡片收起，左侧栏底部
   （`sidebar.footer.action`，和 tether 插件同一个座位）出现一行 **Agent Tree**，带待处理 /
-  在跑 / 定时的计数徽标与完整 tooltip；点这一行打开一整页（模态，和 Settings / tether 页同形）。
-  页面里是同一棵树 + 皮肤 + 检查更新，点 × / `Esc` / 遮罩关闭，点行跳会话并收起页面。选择存在
-  `localStorage` 的 `dsh-agent-tree:placement`，刷新后保持；foot 模式不会自己弹出卡片或页面。
+  在跑 / 定时的计数徽标与完整 tooltip；点这一行在主内容区打开一整页（全宽、像 Settings 页，
+  不是弹窗）。页面里是同一棵树 + 皮肤 + 检查更新，点 × / `Esc` 回到对话，点行跳会话并收起页面。
+  选择存在 `localStorage` 的 `dsh-agent-tree:placement`，刷新后保持；foot 模式不会自己弹出卡片或页面。
   底部这一行的行/按钮/文字类名与 data-* 属性从「设置」触发行现抄（同 tether fork 的参照行做法，
   MutationObserver 跟随收起/展开与登录形态），抄不到时才用自带兜底样式。
 
