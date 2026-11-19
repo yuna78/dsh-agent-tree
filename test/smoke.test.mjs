@@ -1488,7 +1488,7 @@ test('foot 入口：侧栏底部那行带计数徽标和完整 tooltip，点一�
       nodes.some((node) => node.props.className === 'dsh-agent-tree-foot-label' && node.children[0] === 'Agent Tree'),
       '宽侧栏里显示 Agent Tree 文案',
     );
-    const root = nodes.find((node) => String(node.props.className || '').includes('dsh-agent-tree-foot'));
+    const root = nodes.find((node) => node.props && typeof node.props.title === 'string' && node.props.title.startsWith('Agent Tree'));
     assert.match(root.props.title, /1 待处理/);
     assert.match(root.props.title, /1 在跑/);
     root.props.onClick();

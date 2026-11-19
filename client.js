@@ -1746,19 +1746,22 @@ window.__ModuleLoader__.load({
         '.dsh-agent-tree-upactions{display:flex;align-items:center;justify-content:space-between;gap:8px}',
         '.dsh-agent-tree-uplink{font-size:9px;font-weight:600;text-decoration:none;color:var(--dat-dot-2,var(--dsw-alias-brand-primary,#4d6bfe))}',
         '.dsh-agent-tree-uplink:hover{text-decoration:underline}',
-        /* ---------------- 侧栏底部入口（foot 模式） ---------------- */
-        '.dsh-agent-tree-foot{position:relative;display:flex;align-items:center;gap:8px;min-width:0;height:32px;margin:0;padding:0 8px;border:0;border-radius:var(--dsw-radius-md,8px);background:transparent;color:var(--dsw-alias-label-secondary,inherit);font:inherit;font-size:13px;text-align:left;cursor:pointer}',
-        '.dsh-agent-tree-foot:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.12));color:var(--dsw-alias-label-primary,inherit)}',
-        '.dsh-agent-tree-foot.is-wide{flex:1;width:100%}',
-        '.dsh-agent-tree-foot:not(.is-wide){width:36px;height:36px;padding:0;justify-content:center}',
-        '.dsh-agent-tree-foot.is-open{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.12));color:var(--dsw-alias-label-primary,inherit)}',
+        /* ---------------- 侧栏底部入口（foot 模式） ----------------
+           有「设置」触发行时，行/按钮/文字的类名从它现抄（和 tether 一样），
+           下面这套只在抄不到参照行时兜底。 */
+        '.dsh-agent-tree-foot-row{flex:none;display:flex;align-items:center;width:100%;min-width:0}',
+        '.dsh-agent-tree-foot{position:relative;box-sizing:border-box;flex:1 1 auto;display:flex;align-items:center;gap:8px;min-width:0;height:36px;margin:0;padding:6px;border:0;border-radius:var(--dsw-radius-md,8px);background:transparent;color:var(--dsw-alias-label-primary,inherit);font:inherit;font-size:14px;line-height:22px;text-align:left;cursor:pointer}',
+        '.dsh-agent-tree-foot:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.12))}',
         '.dsh-agent-tree-foot-icon{flex:none;display:inline-flex;align-items:center;justify-content:center}',
         '.dsh-agent-tree-foot-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-        '.dsh-agent-tree-foot-badge{flex:none;margin-left:auto;min-width:16px;height:16px;padding:0 4px;border-radius:999px;font-size:9px;font-weight:700;line-height:16px;text-align:center;font-variant-numeric:tabular-nums;color:#fff}',
-        '.dsh-agent-tree-foot:not(.is-wide) .dsh-agent-tree-foot-badge{position:absolute;top:1px;right:1px;margin:0;min-width:12px;height:12px;padding:0 3px;font-size:8px;line-height:12px;box-shadow:0 0 0 1.5px var(--dsw-alias-bg-base,#fff)}',
+        '.dsh-agent-tree-foot-badge{flex:none;margin-left:auto;min-width:14px;height:14px;padding:0 3px;border-radius:999px;font-size:8px;font-weight:700;line-height:14px;text-align:center;font-variant-numeric:tabular-nums;color:#fff}',
         '.dsh-agent-tree-foot-badge.is-wait{background:var(--dat-wait,#d97706)}',
         '.dsh-agent-tree-foot-badge.is-run{background:var(--dat-ok,var(--dsw-alias-state-success-primary,#138a63))}',
         '.dsh-agent-tree-foot-badge.is-sched{background:var(--dat-muted,var(--dsw-alias-label-tertiary,#adb2b8));color:var(--dsw-alias-label-primary,#0f1115)}',
+        '[data-sidebar-collapsed] .dsh-agent-tree-foot{flex:none;width:36px;height:36px;padding:0;gap:2px;justify-content:center}',
+        '[data-sidebar-collapsed] .dsh-agent-tree-foot-label{display:none}',
+        '[data-sidebar-collapsed] [data-dsh-agent-tree="foot-row"] button{position:relative;overflow:visible}',
+        '[data-sidebar-collapsed] .dsh-agent-tree-foot-badge{position:absolute;top:1px;right:1px;margin:0;min-width:12px;height:12px;padding:0 3px;font-size:8px;line-height:12px}',
         '@media (prefers-reduced-motion:reduce){.dsh-agent-tree-pill,.dsh-agent-tree-card,.dsh-agent-tree-dot-run,.dsh-agent-tree-skinpanel,.dsh-agent-tree-updatepanel{animation:none!important;transition:none!important}.dsh-agent-tree-minbtn.is-busy svg,.dsh-agent-tree-upspin{animation:none!important}}',
       ].join('');
       document.head.appendChild(tag);
@@ -3705,15 +3708,118 @@ window.__ModuleLoader__.load({
       return { waiting, running, scheduled };
     }
 
+    /** 侧栏底部那行的样式参照：和 tether 一样抄「设置」触发行（浏览器）。 */
+    function footerReference() {
+      try {
+        const settings = document.querySelector('[data-slot="settings.trigger"]');
+        const trigger = settings && settings.closest ? settings.closest('button') : null;
+        if (trigger && trigger.parentElement) return { row: trigger.parentElement, trigger };
+        const row = document.querySelector('[class*="settingsArea"] [class*="triggerRow"]');
+        const button = row ? row.querySelector('button') : null;
+        if (row && button) return { row, trigger: button };
+      } catch (err) {
+        /* 参照行找不到时退回自带样式 */
+      }
+      return null;
+    }
+
+    /** 抄参照行里装文字的那个 span（收起时没有文字，返回 null）。 */
+    function footerLabelOf(trigger) {
+      const spans = trigger.querySelectorAll('span');
+      let picked = null;
+      for (const span of spans) {
+        if (span.children.length === 0 && !span.hasAttribute('data-avatar-status')) picked = span;
+      }
+      return picked;
+    }
+
+    /** 图标宽度跟参照行一致，两行的图标列和文字列才对齐。 */
+    function footerIconWidth(trigger) {
+      const art = trigger.querySelector('svg, img');
+      const width = art ? Math.round(art.getBoundingClientRect().width) : 0;
+      return width >= 12 && width <= 24 ? width : 16;
+    }
+
     /**
      * 侧栏底部入口（sidebar.footer.action）：收起形态也带状态，
      * 点一下展开浮动卡，再点收起。
+     *
+     * 外观照抄 tether 的做法：行/按钮/文字的类名与 data-* 属性从「设置」
+     * 触发行现抄，侧栏收起/展开、登录状态切换时用 MutationObserver 重新同步；
+     * 抄不到参照行时才用自带兜底样式。
      */
     function AgentTreeFooterEntry(props) {
       useLocaleRevision();
-      const wide = props && props.wide === true;
       const open = useCardOpen();
       const { waiting, running, scheduled } = useTreeCounts(props);
+      const rowRef = React.useRef(null);
+      const buttonRef = React.useRef(null);
+      const labelRef = React.useRef(null);
+      const iconRef = React.useRef(null);
+
+      React.useEffect(() => {
+        if (typeof document === 'undefined') return undefined;
+        let alive = true;
+        let observer = null;
+        let timer = null;
+        let reference = footerReference();
+
+        const copyDataAttrs = (from, to) => {
+          for (const attr of Array.from(to.attributes)) {
+            if (attr.name.indexOf('data-') === 0 && attr.name !== 'data-dsh-agent-tree') to.removeAttribute(attr.name);
+          }
+          for (const attr of from.attributes) {
+            if (attr.name.indexOf('data-') === 0 && attr.name !== 'data-dsh-agent-tree') {
+              to.setAttribute(attr.name, attr.value);
+            }
+          }
+        };
+
+        const sync = () => {
+          if (!alive || reference === null) return;
+          const row = rowRef.current;
+          const button = buttonRef.current;
+          const label = labelRef.current;
+          const icon = iconRef.current;
+          if (!row || !button) return;
+          row.className = reference.row.className;
+          button.className = reference.trigger.className;
+          copyDataAttrs(reference.trigger, button);
+          if (label) {
+            const referenceLabel = footerLabelOf(reference.trigger);
+            label.className = referenceLabel ? referenceLabel.className : '';
+            label.style.display = referenceLabel ? '' : 'none';
+          }
+          if (icon) {
+            const width = footerIconWidth(reference.trigger);
+            const svg = icon.querySelector('svg');
+            if (svg) {
+              svg.setAttribute('width', width);
+              svg.setAttribute('height', width);
+            }
+          }
+        };
+
+        const connect = () => {
+          if (!alive) return;
+          reference = footerReference();
+          if (reference === null) {
+            timer = window.setTimeout(connect, 500);
+            return;
+          }
+          sync();
+          observer = new MutationObserver(sync);
+          observer.observe(reference.row, { attributes: true, subtree: true });
+        };
+
+        connect();
+        return () => {
+          alive = false;
+          if (timer !== null) window.clearTimeout(timer);
+          if (observer !== null) observer.disconnect();
+        };
+      }, []);
+
       const badge = waiting > 0
         ? { tone: 'wait', text: String(waiting) }
         : running > 0
@@ -3727,20 +3833,35 @@ window.__ModuleLoader__.load({
       if (scheduled > 0) summary.push(t('headline.scheduledShort', { count: scheduled }));
       const title = summary.length > 0 ? `Agent Tree · ${summary.join(' · ')}` : 'Agent Tree';
       return h(
-        'button',
-        {
-          type: 'button',
-          className: 'dsh-agent-tree-foot' + (wide ? ' is-wide' : '') + (open ? ' is-open' : ''),
-          title,
-          'aria-label': 'Agent Tree',
-          'aria-expanded': open ? 'true' : 'false',
-          onClick: () => setCardOpen(!open),
-        },
-        h('span', { className: 'dsh-agent-tree-foot-icon' }, h(TreeIcon, { size: wide ? 16 : 18 })),
-        wide ? h('span', { className: 'dsh-agent-tree-foot-label' }, 'Agent Tree') : null,
-        badge
-          ? h('span', { className: 'dsh-agent-tree-foot-badge is-' + badge.tone, 'aria-hidden': 'true' }, badge.text)
-          : null,
+        'div',
+        { ref: rowRef, className: 'dsh-agent-tree-foot-row', 'data-dsh-agent-tree': 'foot-row' },
+        h(
+          'button',
+          {
+            ref: buttonRef,
+            type: 'button',
+            className: 'dsh-agent-tree-foot',
+            'data-dsh-agent-tree': 'foot-button',
+            style: { position: 'relative' },
+            title,
+            'aria-label': 'Agent Tree',
+            'aria-expanded': open ? 'true' : 'false',
+            onClick: () => setCardOpen(!open),
+          },
+          h(
+            'span',
+            { ref: iconRef, className: 'dsh-agent-tree-foot-icon', 'data-dsh-agent-tree': 'foot-icon' },
+            h(TreeIcon, { size: 16 }),
+          ),
+          h(
+            'span',
+            { ref: labelRef, className: 'dsh-agent-tree-foot-label', 'data-dsh-agent-tree': 'foot-label' },
+            'Agent Tree',
+          ),
+          badge
+            ? h('span', { className: 'dsh-agent-tree-foot-badge is-' + badge.tone, 'aria-hidden': 'true' }, badge.text)
+            : null,
+        ),
       );
     }
 

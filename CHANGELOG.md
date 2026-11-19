@@ -13,6 +13,8 @@
   （`sidebar.footer.action`，和 tether 插件同一个座位）出现一行 **Agent Tree**，带待处理 /
   在跑 / 定时的计数徽标与完整 tooltip；点这一行展开浮动卡，再点收起。选择存在
   `localStorage` 的 `dsh-agent-tree:placement`，刷新后保持；foot 模式不会自己弹出卡片。
+  底部这一行的行/按钮/文字类名与 data-* 属性从「设置」触发行现抄（同 tether fork 的参照行做法，
+  MutationObserver 跟随收起/展开与登录形态），抄不到时才用自带兜底样式。
 
 ## 0.1.7 — 2026-11-01
 

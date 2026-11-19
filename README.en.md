@@ -98,7 +98,7 @@ Click a row to jump to that session; drag the header to move the card; click `�
 The tree can live in two places, switched by the **sidebar button** in the card header:
 
 - **Floating card** (default) — the 288px card in a corner, draggable, collapsing to a capsule.
-- **Sidebar foot** — a compact **Agent Tree** row at the bottom of the left sidebar (next to Settings, like the tether plugin). The card disappears; clicking the row opens the card, clicking again (or the minimize button) hides it.
+- **Sidebar foot** — a compact **Agent Tree** row at the bottom of the left sidebar (next to Settings, like the tether plugin). The card disappears; clicking the row opens the card, clicking again (or the minimize button) hides it. The row copies the live Settings trigger row's classes and icon metrics (the same reference-copy technique as the tether fork), so it matches the sidebar in both wide and rail states instead of carrying custom chrome.
 
 The sidebar-foot row carries the same status as the minimized capsule: a count badge shows waiting sessions (amber), otherwise running agents (green), otherwise scheduled tasks (gray), and the tooltip gives the full `waiting · running · scheduled` summary. The choice is persisted in `localStorage` (`dsh-agent-tree:placement`) and survives reloads; the foot mode never floats a card until you click the entry. The desktop dock shell keeps receiving frames in both modes.
 
