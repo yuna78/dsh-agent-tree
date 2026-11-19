@@ -93,6 +93,15 @@ language. Adding a language is one dictionary in `client.js` plus a `locale/<lan
 
 Click a row to jump to that session; drag the header to move the card; click `▾/▸` to collapse. Click the **spinner** button in the header to check npm once for the latest release (`latest` is cached for 30 minutes); a small dot appears on the button when an update exists.
 
+## Placement: floating card or sidebar foot
+
+The tree can live in two places, switched by the **sidebar button** in the card header:
+
+- **Floating card** (default) — the 288px card in a corner, draggable, collapsing to a capsule.
+- **Sidebar foot** — a compact **Agent Tree** row at the bottom of the left sidebar (next to Settings, like the tether plugin). The card disappears; clicking the row opens the card, clicking again (or the minimize button) hides it.
+
+The sidebar-foot row carries the same status as the minimized capsule: a count badge shows waiting sessions (amber), otherwise running agents (green), otherwise scheduled tasks (gray), and the tooltip gives the full `waiting · running · scheduled` summary. The choice is persisted in `localStorage` (`dsh-agent-tree:placement`) and survives reloads; the foot mode never floats a card until you click the entry. The desktop dock shell keeps receiving frames in both modes.
+
 ## Skins
 
 ![Six built-in skins: default / sakura / whale girl / whale girl · chibi / bamboo / orchid](docs/assets/screenshot-skins.png?v=0.1.4)

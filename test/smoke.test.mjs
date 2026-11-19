@@ -1398,3 +1398,103 @@ test('i18n：有客户端 locale 服务时注册字典、跟随服务语言、�
   assert.equal(t('headline.waiting', { count: 2 }), '2 待处理', '卸载后回退到插件自己的字典');
   setActiveLocale('zh');
 });
+
+// ------------------------------------------------------------ 展示位置（dock / foot）
+
+test('placement：默认浮动卡；切到 foot 注册侧栏底部入口，切回即摘掉', () => {
+  const {
+    PLACEMENT_KEY,
+    PLACEMENT_DOCK,
+    PLACEMENT_FOOT,
+    FOOT_ENTRY_ID,
+    readPlacementMode,
+    setPlacementMode,
+    placementMode,
+    setCardOpen,
+    isCardOpen,
+    dockVisible,
+  } = clientModule.__test;
+  assert.equal(FOOT_ENTRY_ID, 'agent-tree');
+
+  setPlacementMode(PLACEMENT_DOCK);
+  assert.equal(placementMode(), 'dock');
+  assert.equal(readPlacementMode(), 'dock');
+  assert.equal(isCardOpen(), true);
+  registrations = [];
+  clientModule.apply(fakeCtx);
+  assert.deepEqual(registrations, ['inject:shell.overlay', 'register:shell.overlay:dsh-agent-tree.mini']);
+
+  setPlacementMode(PLACEMENT_FOOT);
+  assert.equal(placementMode(), 'foot');
+  assert.equal(window.localStorage.getItem(PLACEMENT_KEY), 'foot', '选择要持久化');
+  assert.equal(isCardOpen(), false, '切到 foot 先收起卡片');
+  assert.equal(dockVisible(), false);
+  registrations = [];
+  clientModule.apply(fakeCtx);
+  assert.deepEqual(registrations, [
+    'inject:shell.overlay',
+    'register:shell.overlay:dsh-agent-tree.mini',
+    'inject:sidebar.footer.action',
+    'register:sidebar.footer.action:agent-tree',
+  ]);
+
+  setCardOpen(true);
+  assert.equal(dockVisible(), true, 'foot 下点开才显示浮动卡');
+  setPlacementMode(PLACEMENT_DOCK);
+  assert.equal(isCardOpen(), true);
+  assert.equal(dockVisible(), true);
+  assert.equal(readPlacementMode(), 'dock');
+});
+
+test('foot 入口：侧栏底部那行带计数徽标和完整 tooltip，点一下展开卡片', () => {
+  clientModule.apply(fakeCtx);
+  const { AgentTreeFooterEntry, isCardOpen, setCardOpen, setPlacementMode, PLACEMENT_FOOT, PLACEMENT_DOCK } =
+    clientModule.__test;
+  setPlacementMode(PLACEMENT_FOOT);
+  setCardOpen(false);
+  const sessions = {
+    ids: ['busy', 'waiting'],
+    byId: {
+      busy: { id: 'busy', displayTitle: 'busy', updatedAt: 10, running: true },
+      waiting: { id: 'waiting', displayTitle: 'waiting', updatedAt: 5 },
+    },
+  };
+  const statuses = new Map([
+    ['busy', { running: true }],
+    ['waiting', { running: false, pendingInteraction: { kind: 'question' } }],
+  ]);
+  const findAll = (node, out = []) => {
+    if (node === null || typeof node !== 'object') return out;
+    if (Array.isArray(node)) {
+      for (const child of node) findAll(child, out);
+      return out;
+    }
+    out.push(node);
+    for (const child of node.children || []) findAll(child, out);
+    return out;
+  };
+  const props = {
+    wide: true,
+    useSessions: (select) => select(sessions),
+    useSessionStatus: (select) => select(statuses),
+  };
+  try {
+    const nodes = findAll(AgentTreeFooterEntry(props));
+    const badge = nodes.find((node) => String(node.props.className || '').includes('dsh-agent-tree-foot-badge'));
+    assert.ok(badge, 'foot 入口要带状态徽标');
+    assert.ok(badge.props.className.includes('is-wait'), '有会话待答时显示琥珀色待处理');
+    assert.deepEqual(badge.children, ['1']);
+    assert.ok(
+      nodes.some((node) => node.props.className === 'dsh-agent-tree-foot-label' && node.children[0] === 'Agent Tree'),
+      '宽侧栏里显示 Agent Tree 文案',
+    );
+    const root = nodes.find((node) => String(node.props.className || '').includes('dsh-agent-tree-foot'));
+    assert.match(root.props.title, /1 待处理/);
+    assert.match(root.props.title, /1 在跑/);
+    root.props.onClick();
+    assert.equal(isCardOpen(), true, '点一下展开浮动卡');
+    assert.equal(root.props.onClick, root.props.onClick);
+  } finally {
+    setPlacementMode(PLACEMENT_DOCK);
+  }
+});

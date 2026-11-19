@@ -60,6 +60,129 @@ window.__ModuleLoader__.load({
     const UPDATE_KEY = 'dsh-agent-tree:update';
     const UPDATE_TIMEOUT_MS = 8000;
 
+    /**
+     * 展示位置：
+     *   - dock：角落里的浮动卡（默认，一直显示）
+     *   - foot：收进左侧栏底部（侧栏脚上的一行，带状态；点一下展开浮动卡）
+     * 旧版的 `panel` 值（主区面板）已经废弃，读到就按 foot 处理。
+     */
+    const PLACEMENT_KEY = 'dsh-agent-tree:placement';
+    const PLACEMENT_DOCK = 'dock';
+    const PLACEMENT_FOOT = 'foot';
+    const FOOT_ENTRY_ID = 'agent-tree';
+
+    function placementStorage() {
+      try {
+        if (typeof localStorage !== 'undefined') return localStorage;
+      } catch (err) {
+        /* file:// 下访问可能抛错 */
+      }
+      try {
+        if (typeof window !== 'undefined' && window && window.localStorage) return window.localStorage;
+      } catch (err) {
+        /* 同上 */
+      }
+      return null;
+    }
+
+    function readPlacementMode() {
+      try {
+        const storage = placementStorage();
+        if (storage !== null) {
+          const saved = storage.getItem(PLACEMENT_KEY);
+          if (saved === PLACEMENT_FOOT || saved === 'panel') return PLACEMENT_FOOT;
+        }
+      } catch (err) {
+        /* 读不到就当默认浮动卡 */
+      }
+      return PLACEMENT_DOCK;
+    }
+
+    function savePlacementMode(value) {
+      try {
+        const storage = placementStorage();
+        if (storage !== null) storage.setItem(PLACEMENT_KEY, value);
+      } catch (err) {
+        /* 存不下就只在本次会话生效 */
+      }
+    }
+
+    let placementMode = readPlacementMode();
+    /** foot 模式下卡片是否展开；dock 模式忽略这个值。 */
+    let cardOpen = placementMode === PLACEMENT_DOCK;
+    const placementListeners = new Set();
+    const cardListeners = new Set();
+
+    function onPlacementChange(listener) {
+      placementListeners.add(listener);
+      return () => placementListeners.delete(listener);
+    }
+
+    function onCardChange(listener) {
+      cardListeners.add(listener);
+      return () => cardListeners.delete(listener);
+    }
+
+    function notifyCard() {
+      for (const listener of [...cardListeners]) {
+        try {
+          listener();
+        } catch (err) {
+          console.warn('[dsh-agent-tree] card listener failed:', err);
+        }
+      }
+    }
+
+    function setCardOpen(open) {
+      const next = open === true;
+      if (next === cardOpen) return;
+      cardOpen = next;
+      notifyCard();
+    }
+
+    function setPlacementMode(value) {
+      const next = value === PLACEMENT_FOOT ? PLACEMENT_FOOT : PLACEMENT_DOCK;
+      if (next === placementMode) return;
+      placementMode = next;
+      savePlacementMode(next);
+      // 切到 foot 时卡片先收起（脚上的那一行就是最小形态）；切回 dock 时一直显示。
+      const nextOpen = next === PLACEMENT_DOCK;
+      const cardChanged = nextOpen !== cardOpen;
+      if (cardChanged) {
+        cardOpen = nextOpen;
+        notifyCard();
+      }
+      for (const listener of [...placementListeners]) {
+        try {
+          listener();
+        } catch (err) {
+          console.warn('[dsh-agent-tree] placement listener failed:', err);
+        }
+      }
+    }
+
+    /** 顶部那枚按钮：dock ↔ foot。 */
+    function switchPlacement() {
+      setPlacementMode(placementMode === PLACEMENT_FOOT ? PLACEMENT_DOCK : PLACEMENT_FOOT);
+    }
+
+    function usePlacementMode() {
+      const [value, setValue] = React.useState(placementMode);
+      React.useEffect(() => onPlacementChange(() => setValue(placementMode)), []);
+      return value;
+    }
+
+    function useCardOpen() {
+      const [value, setValue] = React.useState(cardOpen);
+      React.useEffect(() => onCardChange(() => setValue(cardOpen)), []);
+      return value;
+    }
+
+    /** 浮动卡是否应该出现：dock 一直显示；foot 只在脚上那一行被点开时显示。 */
+    function dockVisible() {
+      return placementMode === PLACEMENT_DOCK || cardOpen;
+    }
+
     const DOT = {
       conversation: 'var(--dat-dot-1, var(--dsw-alias-state-success-primary, #138a63))',
       level2: 'var(--dat-dot-2, var(--dsw-alias-brand-primary, #4d6bfe))',
@@ -162,6 +285,9 @@ window.__ModuleLoader__.load({
         'update.checkAria': '检查更新',
         'minimize.title': '收起成胶囊（空闲时也会自动收起）',
         'minimize.aria': '收起成胶囊',
+        'placement.toFoot': '收进侧栏底部',
+        'placement.toDock': '一直浮在页面上',
+        'placement.hideToFoot': '收进侧栏底部',
         'rows.empty': '当前没有在跑什么。',
         'rows.more': '还有 {count} 行…',
         'rows.more.one': '还有 1 行…',
@@ -261,6 +387,9 @@ window.__ModuleLoader__.load({
         'update.checkAria': 'Check for updates',
         'minimize.title': 'Collapse to pill (auto-collapses when idle)',
         'minimize.aria': 'Collapse to pill',
+        'placement.toFoot': 'Move to sidebar foot',
+        'placement.toDock': 'Keep as floating card',
+        'placement.hideToFoot': 'Hide to sidebar foot',
         'rows.empty': 'Nothing is running right now.',
         'rows.more': '+{count} more rows…',
         'rows.more.one': '+1 more row…',
@@ -1617,6 +1746,19 @@ window.__ModuleLoader__.load({
         '.dsh-agent-tree-upactions{display:flex;align-items:center;justify-content:space-between;gap:8px}',
         '.dsh-agent-tree-uplink{font-size:9px;font-weight:600;text-decoration:none;color:var(--dat-dot-2,var(--dsw-alias-brand-primary,#4d6bfe))}',
         '.dsh-agent-tree-uplink:hover{text-decoration:underline}',
+        /* ---------------- 侧栏底部入口（foot 模式） ---------------- */
+        '.dsh-agent-tree-foot{position:relative;display:flex;align-items:center;gap:8px;min-width:0;height:32px;margin:0;padding:0 8px;border:0;border-radius:var(--dsw-radius-md,8px);background:transparent;color:var(--dsw-alias-label-secondary,inherit);font:inherit;font-size:13px;text-align:left;cursor:pointer}',
+        '.dsh-agent-tree-foot:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.12));color:var(--dsw-alias-label-primary,inherit)}',
+        '.dsh-agent-tree-foot.is-wide{flex:1;width:100%}',
+        '.dsh-agent-tree-foot:not(.is-wide){width:36px;height:36px;padding:0;justify-content:center}',
+        '.dsh-agent-tree-foot.is-open{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.12));color:var(--dsw-alias-label-primary,inherit)}',
+        '.dsh-agent-tree-foot-icon{flex:none;display:inline-flex;align-items:center;justify-content:center}',
+        '.dsh-agent-tree-foot-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+        '.dsh-agent-tree-foot-badge{flex:none;margin-left:auto;min-width:16px;height:16px;padding:0 4px;border-radius:999px;font-size:9px;font-weight:700;line-height:16px;text-align:center;font-variant-numeric:tabular-nums;color:#fff}',
+        '.dsh-agent-tree-foot:not(.is-wide) .dsh-agent-tree-foot-badge{position:absolute;top:1px;right:1px;margin:0;min-width:12px;height:12px;padding:0 3px;font-size:8px;line-height:12px;box-shadow:0 0 0 1.5px var(--dsw-alias-bg-base,#fff)}',
+        '.dsh-agent-tree-foot-badge.is-wait{background:var(--dat-wait,#d97706)}',
+        '.dsh-agent-tree-foot-badge.is-run{background:var(--dat-ok,var(--dsw-alias-state-success-primary,#138a63))}',
+        '.dsh-agent-tree-foot-badge.is-sched{background:var(--dat-muted,var(--dsw-alias-label-tertiary,#adb2b8));color:var(--dsw-alias-label-primary,#0f1115)}',
         '@media (prefers-reduced-motion:reduce){.dsh-agent-tree-pill,.dsh-agent-tree-card,.dsh-agent-tree-dot-run,.dsh-agent-tree-skinpanel,.dsh-agent-tree-updatepanel{animation:none!important;transition:none!important}.dsh-agent-tree-minbtn.is-busy svg,.dsh-agent-tree-upspin{animation:none!important}}',
       ].join('');
       document.head.appendChild(tag);
@@ -1666,6 +1808,54 @@ window.__ModuleLoader__.load({
           stroke: 'currentColor',
           strokeWidth: 1.7,
           strokeLinecap: 'round',
+        }),
+      );
+    }
+
+    /** 「收进侧栏」：一条左边栏 + 一块内容。 */
+    function SidebarIcon({ size = 11 }) {
+      return h(
+        'svg',
+        { width: size, height: size, viewBox: '0 0 12 12', 'aria-hidden': 'true', style: { display: 'block' } },
+        h('rect', {
+          x: 1.6,
+          y: 1.8,
+          width: 8.8,
+          height: 8.4,
+          rx: 1.6,
+          fill: 'none',
+          stroke: 'currentColor',
+          strokeWidth: 1.2,
+        }),
+        h('path', { d: 'M4.6 1.8v8.4', fill: 'none', stroke: 'currentColor', strokeWidth: 1.2 }),
+      );
+    }
+
+    /** 「浮在页面上」：两层错开的矩形。 */
+    function FloatIcon({ size = 11 }) {
+      return h(
+        'svg',
+        { width: size, height: size, viewBox: '0 0 12 12', 'aria-hidden': 'true', style: { display: 'block' } },
+        h('rect', {
+          x: 1.4,
+          y: 3.2,
+          width: 6.4,
+          height: 5.6,
+          rx: 1.2,
+          fill: 'none',
+          stroke: 'currentColor',
+          strokeWidth: 1.2,
+          opacity: 0.55,
+        }),
+        h('rect', {
+          x: 4.2,
+          y: 1.8,
+          width: 6.4,
+          height: 5.6,
+          rx: 1.2,
+          fill: 'none',
+          stroke: 'currentColor',
+          strokeWidth: 1.2,
         }),
       );
     }
@@ -2114,9 +2304,14 @@ window.__ModuleLoader__.load({
 
     function MiniInner({ tree, onOpen, mode, processes, instances, sessions, statuses }) {
       useLocaleRevision();
+      const placement = usePlacementMode();
+      const inFoot = placement === PLACEMENT_FOOT;
       const [manualCollapsed, setManualCollapsed] = React.useState(null);
-      const collapsed =
-        manualCollapsed === null ? tree.running === 0 && tree.scheduled === 0 && tree.waiting === 0 : manualCollapsed;
+      const collapsed = inFoot
+        ? false
+        : manualCollapsed === null
+          ? tree.running === 0 && tree.scheduled === 0 && tree.waiting === 0
+          : manualCollapsed;
       const [collapsedNodes, setCollapsedNodes] = React.useState({});
       const [skinId, setSkinId] = React.useState(() => readSkinId());
       const [skinMenuOpen, setSkinMenuOpen] = React.useState(false);
@@ -3189,12 +3384,28 @@ window.__ModuleLoader__.load({
               {
                 type: 'button',
                 className: 'dsh-agent-tree-minbtn',
-                title: t('minimize.title'),
-                'aria-label': t('minimize.aria'),
+                title: inFoot ? t('placement.toDock') : t('placement.toFoot'),
+                'aria-label': inFoot ? t('placement.toDock') : t('placement.toFoot'),
                 onPointerDown: (event) => event.stopPropagation(),
                 onClick: (event) => {
                   event.stopPropagation();
-                  setManualCollapsed(true);
+                  switchPlacement();
+                },
+              },
+              inFoot ? h(FloatIcon, { size: 11 }) : h(SidebarIcon, { size: 11 }),
+            ),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'dsh-agent-tree-minbtn',
+                title: inFoot ? t('placement.hideToFoot') : t('minimize.title'),
+                'aria-label': inFoot ? t('placement.hideToFoot') : t('minimize.aria'),
+                onPointerDown: (event) => event.stopPropagation(),
+                onClick: (event) => {
+                  event.stopPropagation();
+                  if (inFoot) setCardOpen(false);
+                  else setManualCollapsed(true);
                 },
               },
               h(MinusIcon, { size: 11 }),
@@ -3462,6 +3673,77 @@ window.__ModuleLoader__.load({
         : h(MiniPolled, { open: props && props.open });
     }
 
+    /** 浮动卡入口：dock 模式常驻；foot 模式只在侧栏脚上那行被点开时出现。 */
+    function MiniDock(props) {
+      const placement = usePlacementMode();
+      const open = useCardOpen();
+      if (placement !== PLACEMENT_DOCK && !open) return null;
+      return h(Mini, props);
+    }
+
+    /** 侧栏脚上那一行的状态计数：和胶囊用同一套聚合。 */
+    function useTreeCounts(props) {
+      const useSessions = props && typeof props.useSessions === 'function' ? props.useSessions : null;
+      const useSessionStatus = props && typeof props.useSessionStatus === 'function' ? props.useSessionStatus : null;
+      const sessions = useSessions ? useSessions((snapshot) => snapshot) : null;
+      const statuses = useSessionStatus ? useSessionStatus((value) => value) : null;
+      const workspaces = useWorkspaceSnapshot();
+      const schedules = useScheduleCatalog();
+      let waiting = 0;
+      let running = 0;
+      let scheduled = 0;
+      if (sessions) {
+        try {
+          const tree = selectActiveTree(sessions, workspaces, statuses || new Map(), schedules || new Map());
+          waiting = tree.waiting;
+          running = tree.running;
+          scheduled = tree.scheduled;
+        } catch (err) {
+          /* 算不出状态也要把入口画出来 */
+        }
+      }
+      return { waiting, running, scheduled };
+    }
+
+    /**
+     * 侧栏底部入口（sidebar.footer.action）：收起形态也带状态，
+     * 点一下展开浮动卡，再点收起。
+     */
+    function AgentTreeFooterEntry(props) {
+      useLocaleRevision();
+      const wide = props && props.wide === true;
+      const open = useCardOpen();
+      const { waiting, running, scheduled } = useTreeCounts(props);
+      const badge = waiting > 0
+        ? { tone: 'wait', text: String(waiting) }
+        : running > 0
+          ? { tone: 'run', text: String(running) }
+          : scheduled > 0
+            ? { tone: 'sched', text: String(scheduled) }
+            : null;
+      const summary = [];
+      if (waiting > 0) summary.push(t('headline.waiting', { count: waiting }));
+      if (running > 0) summary.push(t('headline.runningShort', { count: running }));
+      if (scheduled > 0) summary.push(t('headline.scheduledShort', { count: scheduled }));
+      const title = summary.length > 0 ? `Agent Tree · ${summary.join(' · ')}` : 'Agent Tree';
+      return h(
+        'button',
+        {
+          type: 'button',
+          className: 'dsh-agent-tree-foot' + (wide ? ' is-wide' : '') + (open ? ' is-open' : ''),
+          title,
+          'aria-label': 'Agent Tree',
+          'aria-expanded': open ? 'true' : 'false',
+          onClick: () => setCardOpen(!open),
+        },
+        h('span', { className: 'dsh-agent-tree-foot-icon' }, h(TreeIcon, { size: wide ? 16 : 18 })),
+        wide ? h('span', { className: 'dsh-agent-tree-foot-label' }, 'Agent Tree') : null,
+        badge
+          ? h('span', { className: 'dsh-agent-tree-foot-badge is-' + badge.tone, 'aria-hidden': 'true' }, badge.text)
+          : null,
+      );
+    }
+
     return {
       // locale 是硬依赖：等客户端语言服务挂上再 apply，字典才能注册进去（桌面壳不跑 apply，不受影响）。
       inject: ['sessions', 'slots', 'workspaces', 'remote', 'uiWorkspace', 'locale'],
@@ -3483,9 +3765,37 @@ window.__ModuleLoader__.load({
         ctx.effect(
           () =>
             ctx.slots.inject('shell.overlay', () =>
-              ctx.slots.register({ name: 'shell.overlay', id: OVERLAY_ID, inject: () => ({ open }) }, Mini),
+              ctx.slots.register({ name: 'shell.overlay', id: OVERLAY_ID, inject: () => ({ open }) }, MiniDock),
             ),
           'dsh-agent-tree: mini overlay',
+        );
+
+        // foot 模式：侧栏底部出现一行「Agent Tree」入口（带状态），点开展开浮动卡。
+        let disposeFooter = null;
+        const syncFootEntry = () => {
+          if (placementMode === PLACEMENT_FOOT) {
+            if (disposeFooter === null) {
+              disposeFooter = ctx.slots.inject('sidebar.footer.action', () =>
+                ctx.slots.register(
+                  { name: 'sidebar.footer.action', id: FOOT_ENTRY_ID, order: 90, label: () => 'Agent Tree' },
+                  AgentTreeFooterEntry,
+                ),
+              );
+            }
+          } else if (disposeFooter !== null) {
+            disposeFooter();
+            disposeFooter = null;
+          }
+        };
+        syncFootEntry();
+        const offPlacement = onPlacementChange(syncFootEntry);
+        ctx.effect(
+          () => () => {
+            offPlacement();
+            if (disposeFooter !== null) disposeFooter();
+            disposeFooter = null;
+          },
+          'dsh-agent-tree: footer entry',
         );
       },
       // 仅供本地单测使用。
@@ -3543,6 +3853,18 @@ window.__ModuleLoader__.load({
         setActiveLocale,
         detectLocaleId,
         onLocaleChange,
+        PLACEMENT_KEY,
+        PLACEMENT_DOCK,
+        PLACEMENT_FOOT,
+        FOOT_ENTRY_ID,
+        readPlacementMode,
+        setPlacementMode,
+        placementMode: () => placementMode,
+        setCardOpen,
+        isCardOpen: () => cardOpen,
+        dockVisible,
+        switchPlacement,
+        AgentTreeFooterEntry,
       },
     };
   },

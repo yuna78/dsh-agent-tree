@@ -179,6 +179,8 @@ const CLIENT_MARKERS = [
   ['buildInstances', '本机其它 dsh 实例渲染'],
   ['data.instances', '实例列表接口字段'],
   ['NPM_LATEST_URL', '检查更新接口'],
+  ['PLACEMENT_KEY', '展示位置偏好'],
+  ["'sidebar.footer.action'", '侧栏底部入口座位'],
   ['renderUpdatePanel', '检查更新面板'],
   ['PLUGIN_VERSION', '客户端版本号'],
   ["id: 'whale-girl'", '鲸鱼娘·小姑娘皮肤'],
