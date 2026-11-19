@@ -108,36 +108,36 @@ window.__ModuleLoader__.load({
     }
 
     let placementMode = readPlacementMode();
-    /** foot 模式下卡片是否展开；dock 模式忽略这个值。 */
-    let cardOpen = placementMode === PLACEMENT_DOCK;
+    /** foot 模式下页面（模态）是否打开；dock 模式没有页面。 */
+    let pageOpen = false;
     const placementListeners = new Set();
-    const cardListeners = new Set();
+    const pageListeners = new Set();
 
     function onPlacementChange(listener) {
       placementListeners.add(listener);
       return () => placementListeners.delete(listener);
     }
 
-    function onCardChange(listener) {
-      cardListeners.add(listener);
-      return () => cardListeners.delete(listener);
+    function onPageChange(listener) {
+      pageListeners.add(listener);
+      return () => pageListeners.delete(listener);
     }
 
-    function notifyCard() {
-      for (const listener of [...cardListeners]) {
+    function notifyPage() {
+      for (const listener of [...pageListeners]) {
         try {
           listener();
         } catch (err) {
-          console.warn('[dsh-agent-tree] card listener failed:', err);
+          console.warn('[dsh-agent-tree] page listener failed:', err);
         }
       }
     }
 
-    function setCardOpen(open) {
+    function setPageOpen(open) {
       const next = open === true;
-      if (next === cardOpen) return;
-      cardOpen = next;
-      notifyCard();
+      if (next === pageOpen) return;
+      pageOpen = next;
+      notifyPage();
     }
 
     function setPlacementMode(value) {
@@ -145,12 +145,10 @@ window.__ModuleLoader__.load({
       if (next === placementMode) return;
       placementMode = next;
       savePlacementMode(next);
-      // 切到 foot 时卡片先收起（脚上的那一行就是最小形态）；切回 dock 时一直显示。
-      const nextOpen = next === PLACEMENT_DOCK;
-      const cardChanged = nextOpen !== cardOpen;
-      if (cardChanged) {
-        cardOpen = nextOpen;
-        notifyCard();
+      // 换落点时页面总是先关掉；foot 下从侧栏那一行重新打开。
+      if (pageOpen) {
+        pageOpen = false;
+        notifyPage();
       }
       for (const listener of [...placementListeners]) {
         try {
@@ -172,15 +170,10 @@ window.__ModuleLoader__.load({
       return value;
     }
 
-    function useCardOpen() {
-      const [value, setValue] = React.useState(cardOpen);
-      React.useEffect(() => onCardChange(() => setValue(cardOpen)), []);
+    function usePageOpen() {
+      const [value, setValue] = React.useState(pageOpen);
+      React.useEffect(() => onPageChange(() => setValue(pageOpen)), []);
       return value;
-    }
-
-    /** 浮动卡是否应该出现：dock 一直显示；foot 只在脚上那一行被点开时显示。 */
-    function dockVisible() {
-      return placementMode === PLACEMENT_DOCK || cardOpen;
     }
 
     const DOT = {
@@ -287,7 +280,7 @@ window.__ModuleLoader__.load({
         'minimize.aria': '收起成胶囊',
         'placement.toFoot': '收进侧栏底部',
         'placement.toDock': '一直浮在页面上',
-        'placement.hideToFoot': '收进侧栏底部',
+        'page.close': '关闭',
         'rows.empty': '当前没有在跑什么。',
         'rows.more': '还有 {count} 行…',
         'rows.more.one': '还有 1 行…',
@@ -389,7 +382,7 @@ window.__ModuleLoader__.load({
         'minimize.aria': 'Collapse to pill',
         'placement.toFoot': 'Move to sidebar foot',
         'placement.toDock': 'Keep as floating card',
-        'placement.hideToFoot': 'Hide to sidebar foot',
+        'page.close': 'Close',
         'rows.empty': 'Nothing is running right now.',
         'rows.more': '+{count} more rows…',
         'rows.more.one': '+1 more row…',
@@ -1746,6 +1739,11 @@ window.__ModuleLoader__.load({
         '.dsh-agent-tree-upactions{display:flex;align-items:center;justify-content:space-between;gap:8px}',
         '.dsh-agent-tree-uplink{font-size:9px;font-weight:600;text-decoration:none;color:var(--dat-dot-2,var(--dsw-alias-brand-primary,#4d6bfe))}',
         '.dsh-agent-tree-uplink:hover{text-decoration:underline}',
+        /* ---------------- foot 模式：一整页（模态） ---------------- */
+        '.dsh-agent-tree-page{width:min(560px,100%);max-height:min(80vh,720px);border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,.24);animation:none}',
+        '.dsh-agent-tree-page .dsh-agent-tree-head{cursor:default;padding:12px 14px 10px}',
+        '.dsh-agent-tree-page .dsh-agent-tree-mini-row{padding-left:14px}',
+        '@media (max-width:640px){.dsh-agent-tree-page{width:100%;height:100%;max-height:100%;border-radius:0}}',
         /* ---------------- 侧栏底部入口（foot 模式） ----------------
            有「设置」触发行时，行/按钮/文字的类名从它现抄（和 tether 一样），
            下面这套只在抄不到参照行时兜底。 */
@@ -1810,6 +1808,21 @@ window.__ModuleLoader__.load({
           fill: 'none',
           stroke: 'currentColor',
           strokeWidth: 1.7,
+          strokeLinecap: 'round',
+        }),
+      );
+    }
+
+    /** 关闭（页面头）：一条 ×。 */
+    function CloseIcon({ size = 11 }) {
+      return h(
+        'svg',
+        { width: size, height: size, viewBox: '0 0 12 12', 'aria-hidden': 'true', style: { display: 'block' } },
+        h('path', {
+          d: 'M3.1 3.1l5.8 5.8M8.9 3.1L3.1 8.9',
+          fill: 'none',
+          stroke: 'currentColor',
+          strokeWidth: 1.5,
           strokeLinecap: 'round',
         }),
       );
@@ -2305,16 +2318,27 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function MiniInner({ tree, onOpen, mode, processes, instances, sessions, statuses }) {
+    function MiniInner({ tree, onOpen, mode, processes, instances, sessions, statuses, variant = 'dock' }) {
       useLocaleRevision();
-      const placement = usePlacementMode();
-      const inFoot = placement === PLACEMENT_FOOT;
+      const isPage = variant === 'page';
       const [manualCollapsed, setManualCollapsed] = React.useState(null);
-      const collapsed = inFoot
+      const collapsed = isPage
         ? false
         : manualCollapsed === null
           ? tree.running === 0 && tree.scheduled === 0 && tree.waiting === 0
           : manualCollapsed;
+
+      React.useEffect(() => {
+        if (!isPage) return undefined;
+        const onKeyDown = (event) => {
+          if (event.key === 'Escape' || event.key === 'Esc') {
+            event.preventDefault();
+            setPageOpen(false);
+          }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+      }, [isPage]);
       const [collapsedNodes, setCollapsedNodes] = React.useState({});
       const [skinId, setSkinId] = React.useState(() => readSkinId());
       const [skinMenuOpen, setSkinMenuOpen] = React.useState(false);
@@ -3203,10 +3227,21 @@ window.__ModuleLoader__.load({
       const live = tree.running > 0;
       const waiting = tree.waiting > 0;
       const dotColor = waiting ? WAIT.question.color : live ? DOT.conversation : DOT.idle;
-      const rootStyle = { position: 'fixed', left: pos.x, top: pos.y, zIndex: 60, userSelect: 'none' };
+      const rootStyle = isPage
+        ? {
+            position: 'fixed',
+            inset: 0,
+            zIndex: 2147483000,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '24px',
+            background: 'rgba(0, 0, 0, .32)',
+          }
+        : { position: 'fixed', left: pos.x, top: pos.y, zIndex: 60, userSelect: 'none' };
 
       // ---------------------------------------------------- 收起态：一颗圆头圆脑的胶囊
-      if (collapsed) {
+      if (!isPage && collapsed) {
         // 胶囊上也挂一枚皮肤装饰，QQ 皮肤那种「dock 外面冒出来一点」的感觉。
         const pillDecor = (skin.decor || [])[0];
         return h(
@@ -3293,7 +3328,7 @@ window.__ModuleLoader__.load({
       }
 
       // ---------------------------------------------------- 展开态：卡片 + 醒目的最小化按钮
-      const decorations = (skin.decor || []).map((item, index) => {
+      const decorations = (isPage ? [] : skin.decor || []).map((item, index) => {
         const style = {
           width: item.w,
           opacity: item.opacity,
@@ -3318,25 +3353,40 @@ window.__ModuleLoader__.load({
 
       return h(
         'div',
-        { ref: rootRef, style: { ...rootStyle, width: WIDTH } },
+        {
+          ref: rootRef,
+          className: isPage ? 'dsh-agent-tree-page-mask' : undefined,
+          style: isPage ? rootStyle : { ...rootStyle, width: WIDTH },
+          onMouseDown: isPage
+            ? (event) => {
+                if (event.target === event.currentTarget) setPageOpen(false);
+              }
+            : undefined,
+        },
         decorations.length > 0
           ? h('div', { className: 'dsh-agent-tree-decor-layer', 'aria-hidden': 'true' }, decorations)
           : null,
         h(
           'div',
-          { className: 'dsh-agent-tree-root dsh-agent-tree-card', 'data-skin': skin.id },
+          {
+            className: 'dsh-agent-tree-root dsh-agent-tree-card' + (isPage ? ' dsh-agent-tree-page' : ''),
+            'data-skin': skin.id,
+            role: isPage ? 'dialog' : undefined,
+            'aria-modal': isPage ? 'true' : undefined,
+            'aria-label': isPage ? 'Agent Tree' : undefined,
+          },
           h(
             'div',
             {
               className: 'dsh-agent-tree-head',
-              onPointerDown: beginDrag,
-              title: t('head.dragTitle', { stats: statsLine }),
+              onPointerDown: isPage ? undefined : beginDrag,
+              title: isPage ? statsLine : t('head.dragTitle', { stats: statsLine }),
             },
             h('span', { className: 'dsh-agent-tree-head-icon' }, h(SkinGlyph, { skin, size: 15 })),
             h(
               'span',
               { className: 'dsh-agent-tree-head-text' },
-              h('span', { className: 'dsh-agent-tree-head-title' }, 'Agent Tree Dock'),
+              h('span', { className: 'dsh-agent-tree-head-title' }, isPage ? 'Agent Tree' : 'Agent Tree Dock'),
               h(
                 'span',
                 { className: 'dsh-agent-tree-head-sub' },
@@ -3387,32 +3437,47 @@ window.__ModuleLoader__.load({
               {
                 type: 'button',
                 className: 'dsh-agent-tree-minbtn',
-                title: inFoot ? t('placement.toDock') : t('placement.toFoot'),
-                'aria-label': inFoot ? t('placement.toDock') : t('placement.toFoot'),
+                title: isPage ? t('placement.toDock') : t('placement.toFoot'),
+                'aria-label': isPage ? t('placement.toDock') : t('placement.toFoot'),
                 onPointerDown: (event) => event.stopPropagation(),
                 onClick: (event) => {
                   event.stopPropagation();
                   switchPlacement();
                 },
               },
-              inFoot ? h(FloatIcon, { size: 11 }) : h(SidebarIcon, { size: 11 }),
+              isPage ? h(FloatIcon, { size: 11 }) : h(SidebarIcon, { size: 11 }),
             ),
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'dsh-agent-tree-minbtn',
-                title: inFoot ? t('placement.hideToFoot') : t('minimize.title'),
-                'aria-label': inFoot ? t('placement.hideToFoot') : t('minimize.aria'),
-                onPointerDown: (event) => event.stopPropagation(),
-                onClick: (event) => {
-                  event.stopPropagation();
-                  if (inFoot) setCardOpen(false);
-                  else setManualCollapsed(true);
-                },
-              },
-              h(MinusIcon, { size: 11 }),
-            ),
+            isPage
+              ? h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'dsh-agent-tree-minbtn',
+                    title: t('page.close'),
+                    'aria-label': t('page.close'),
+                    onPointerDown: (event) => event.stopPropagation(),
+                    onClick: (event) => {
+                      event.stopPropagation();
+                      setPageOpen(false);
+                    },
+                  },
+                  h(CloseIcon, { size: 11 }),
+                )
+              : h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'dsh-agent-tree-minbtn',
+                    title: t('minimize.title'),
+                    'aria-label': t('minimize.aria'),
+                    onPointerDown: (event) => event.stopPropagation(),
+                    onClick: (event) => {
+                      event.stopPropagation();
+                      setManualCollapsed(true);
+                    },
+                  },
+                  h(MinusIcon, { size: 11 }),
+                ),
           ),
           updatePanelOpen
             ? renderUpdatePanel()
@@ -3454,7 +3519,12 @@ window.__ModuleLoader__.load({
             'div',
             {
               className: 'dsh-agent-tree-rows',
-              style: { maxHeight: '46vh', overflowY: 'auto', padding: '0 0 5px' },
+              style: {
+                flex: isPage ? '1 1 auto' : undefined,
+                maxHeight: isPage ? 'none' : '46vh',
+                overflowY: 'auto',
+                padding: isPage ? '4px 6px 8px' : '0 0 5px',
+              },
             },
             visible.length === 0
               ? h(
@@ -3618,11 +3688,12 @@ window.__ModuleLoader__.load({
         instances: external.instances,
         sessions,
         statuses,
+        variant: props.variant,
       });
     }
 
     /** 没有 global props 时：轮询快照 + 自己订阅状态流。 */
-    function MiniPolled({ open }) {
+    function MiniPolled({ open, variant }) {
       const [sessions, setSessions] = React.useState(null);
       const [statuses, setStatuses] = React.useState(() => new Map());
       const workspaces = useWorkspaceSnapshot();
@@ -3667,21 +3738,27 @@ window.__ModuleLoader__.load({
         instances: external.instances,
         sessions,
         statuses,
+        variant,
       });
     }
 
     function Mini(props) {
       return props && props.useSessions && props.useSessionStatus
         ? h(MiniLive, props)
-        : h(MiniPolled, { open: props && props.open });
+        : h(MiniPolled, { open: props && props.open, variant: props && props.variant });
     }
 
-    /** 浮动卡入口：dock 模式常驻；foot 模式只在侧栏脚上那行被点开时出现。 */
-    function MiniDock(props) {
+    /**
+     * 总入口：
+     *   - dock：角落的浮动卡
+     *   - foot：侧栏底部入口打开一整页（模态，像 Settings / tether 那样）
+     */
+    function AgentTreeOverlay(props) {
       const placement = usePlacementMode();
-      const open = useCardOpen();
-      if (placement !== PLACEMENT_DOCK && !open) return null;
-      return h(Mini, props);
+      const open = usePageOpen();
+      if (placement === PLACEMENT_DOCK) return h(Mini, props);
+      if (!open) return null;
+      return h(Mini, Object.assign({}, props, { variant: 'page' }));
     }
 
     /** 侧栏脚上那一行的状态计数：和胶囊用同一套聚合。 */
@@ -3750,7 +3827,7 @@ window.__ModuleLoader__.load({
      */
     function AgentTreeFooterEntry(props) {
       useLocaleRevision();
-      const open = useCardOpen();
+      const open = usePageOpen();
       const { waiting, running, scheduled } = useTreeCounts(props);
       const rowRef = React.useRef(null);
       const buttonRef = React.useRef(null);
@@ -3846,7 +3923,7 @@ window.__ModuleLoader__.load({
             title,
             'aria-label': 'Agent Tree',
             'aria-expanded': open ? 'true' : 'false',
-            onClick: () => setCardOpen(!open),
+            onClick: () => setPageOpen(!open),
           },
           h(
             'span',
@@ -3881,12 +3958,14 @@ window.__ModuleLoader__.load({
           } catch (err) {
             console.warn('[dsh-agent-tree] openSession failed:', err);
           }
+          // 从页面点行是要去回答会话：把页面收掉，别盖着对话。
+          setPageOpen(false);
         };
 
         ctx.effect(
           () =>
             ctx.slots.inject('shell.overlay', () =>
-              ctx.slots.register({ name: 'shell.overlay', id: OVERLAY_ID, inject: () => ({ open }) }, MiniDock),
+              ctx.slots.register({ name: 'shell.overlay', id: OVERLAY_ID, inject: () => ({ open }) }, AgentTreeOverlay),
             ),
           'dsh-agent-tree: mini overlay',
         );
@@ -3981,9 +4060,8 @@ window.__ModuleLoader__.load({
         readPlacementMode,
         setPlacementMode,
         placementMode: () => placementMode,
-        setCardOpen,
-        isCardOpen: () => cardOpen,
-        dockVisible,
+        setPageOpen,
+        isPageOpen: () => pageOpen,
         switchPlacement,
         AgentTreeFooterEntry,
       },

@@ -1410,16 +1410,15 @@ test('placement：默认浮动卡；切到 foot 注册侧栏底部入口，切�
     readPlacementMode,
     setPlacementMode,
     placementMode,
-    setCardOpen,
-    isCardOpen,
-    dockVisible,
+    setPageOpen,
+    isPageOpen,
   } = clientModule.__test;
   assert.equal(FOOT_ENTRY_ID, 'agent-tree');
 
   setPlacementMode(PLACEMENT_DOCK);
   assert.equal(placementMode(), 'dock');
   assert.equal(readPlacementMode(), 'dock');
-  assert.equal(isCardOpen(), true);
+  assert.equal(isPageOpen(), false);
   registrations = [];
   clientModule.apply(fakeCtx);
   assert.deepEqual(registrations, ['inject:shell.overlay', 'register:shell.overlay:dsh-agent-tree.mini']);
@@ -1427,8 +1426,7 @@ test('placement：默认浮动卡；切到 foot 注册侧栏底部入口，切�
   setPlacementMode(PLACEMENT_FOOT);
   assert.equal(placementMode(), 'foot');
   assert.equal(window.localStorage.getItem(PLACEMENT_KEY), 'foot', '选择要持久化');
-  assert.equal(isCardOpen(), false, '切到 foot 先收起卡片');
-  assert.equal(dockVisible(), false);
+  assert.equal(isPageOpen(), false, '切到 foot 不自动开页');
   registrations = [];
   clientModule.apply(fakeCtx);
   assert.deepEqual(registrations, [
@@ -1438,20 +1436,19 @@ test('placement：默认浮动卡；切到 foot 注册侧栏底部入口，切�
     'register:sidebar.footer.action:agent-tree',
   ]);
 
-  setCardOpen(true);
-  assert.equal(dockVisible(), true, 'foot 下点开才显示浮动卡');
+  setPageOpen(true);
+  assert.equal(isPageOpen(), true, 'foot 下点开才显示页面');
   setPlacementMode(PLACEMENT_DOCK);
-  assert.equal(isCardOpen(), true);
-  assert.equal(dockVisible(), true);
+  assert.equal(isPageOpen(), false, '换回 dock 会关掉页面');
   assert.equal(readPlacementMode(), 'dock');
 });
 
 test('foot 入口：侧栏底部那行带计数徽标和完整 tooltip，点一下展开卡片', () => {
   clientModule.apply(fakeCtx);
-  const { AgentTreeFooterEntry, isCardOpen, setCardOpen, setPlacementMode, PLACEMENT_FOOT, PLACEMENT_DOCK } =
+  const { AgentTreeFooterEntry, isPageOpen, setPageOpen, setPlacementMode, PLACEMENT_FOOT, PLACEMENT_DOCK } =
     clientModule.__test;
   setPlacementMode(PLACEMENT_FOOT);
-  setCardOpen(false);
+  setPageOpen(false);
   const sessions = {
     ids: ['busy', 'waiting'],
     byId: {
@@ -1492,9 +1489,58 @@ test('foot 入口：侧栏底部那行带计数徽标和完整 tooltip，点一�
     assert.match(root.props.title, /1 待处理/);
     assert.match(root.props.title, /1 在跑/);
     root.props.onClick();
-    assert.equal(isCardOpen(), true, '点一下展开浮动卡');
+    assert.equal(isPageOpen(), true, '点一下打开页面');
     assert.equal(root.props.onClick, root.props.onClick);
   } finally {
     setPlacementMode(PLACEMENT_DOCK);
+  }
+});
+
+test('foot 页面：渲染成模态页（遮罩 + dialog），Esc/关闭按钮可收起', () => {
+  const { MiniInner, setPlacementMode, PLACEMENT_FOOT, PLACEMENT_DOCK, setPageOpen, isPageOpen } = clientModule.__test;
+  const findAll = (node, out = []) => {
+    if (node === null || typeof node !== 'object') return out;
+    if (Array.isArray(node)) {
+      for (const child of node) findAll(child, out);
+      return out;
+    }
+    out.push(node);
+    for (const child of node.children || []) findAll(child, out);
+    return out;
+  };
+  const tree = { running: 1, waiting: 0, scheduled: 0, stats: { total: 1, subagents: 0, runningLive: 1 }, groups: [] };
+  setPlacementMode(PLACEMENT_FOOT);
+  setPageOpen(true);
+  try {
+    const nodes = findAll(
+      MiniInner({
+        tree,
+        onOpen() {},
+        mode: 'live',
+        processes: [],
+        instances: [],
+        sessions: { ids: [], byId: {} },
+        statuses: new Map(),
+        variant: 'page',
+      }),
+    );
+    const mask = nodes.find((node) => String(node.props.className || '').includes('dsh-agent-tree-page-mask'));
+    assert.ok(mask, '页面有遮罩');
+    assert.equal(mask.props.style.position, 'fixed');
+    const dialog = nodes.find((node) => node.props && node.props.role === 'dialog');
+    assert.ok(dialog, '页面是 dialog');
+    assert.equal(dialog.props['aria-modal'], 'true');
+    assert.ok(String(dialog.props.className).includes('dsh-agent-tree-page'));
+    const title = nodes.find((node) => node.props && node.props.className === 'dsh-agent-tree-head-title');
+    assert.equal(title.children[0], 'Agent Tree', '页面标题不是卡片的 Agent Tree Dock');
+    const close = nodes.find(
+      (node) => node.props && node.props.title === '关闭' && String(node.props.className).includes('dsh-agent-tree-minbtn'),
+    );
+    assert.ok(close, '页面头有关闭按钮');
+    close.props.onClick({ stopPropagation() {} });
+    assert.equal(isPageOpen(), false, '关闭按钮收掉页面');
+  } finally {
+    setPlacementMode(PLACEMENT_DOCK);
+    setPageOpen(false);
   }
 });
