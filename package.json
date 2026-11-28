@@ -1,7 +1,7 @@
 {
   "name": "dsh-plugin-agent-tree",
   "version": "0.1.7",
-  "description": "DSH Web mini agent tree: a tiny always-on floating card showing workspace → conversation → subagent as a live tree, with per-row model, scheduled-task countdowns, and external claude/codex CLI processes.",
+  "description": "DSH Web mini agent tree: a tiny always-on floating card (or a page opened from a sidebar-foot entry) showing workspace → conversation → subagent as a live tree, with per-row model, scheduled-task countdowns, and external claude/codex CLI processes.",
   "keywords": [
     "dsh",
     "dsh-plugin",
@@ -14,7 +14,8 @@
     "session",
     "tree",
     "claude",
-    "codex"
+    "codex",
+    "sidebar"
   ],
   "homepage": "https://github.com/yuna78/dsh-agent-tree#readme",
   "repository": {
@@ -33,12 +34,15 @@
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
   },
   "files": [
     "index.js",
     "client.js",
     "cordis.patch.yml",
+    "locale/en.json",
+    "locale/zh.json",
     "desktop/build.sh",
     "desktop/dock.swift",
     "desktop/dock.html",

@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- **界面多语言（English）**：卡片里所有可见文案改走 `t()`，字典注册进 DSH 客户端 locale 服务的
+  `dsh-agent-tree` 命名空间（简体中文 / English，跟随「设置 → 通用 → 语言」即时切换；其它语言经
+  `en` 回退）。没有 locale 服务时（桌面浮窗 / 单测）按窗口语言选字典，猜不到保持中文。
+  新增 `locale/en.json` + `locale/zh.json`：插件页的标题与说明按语言显示。桌面浮窗的离线提示、
+  启动报错与右键菜单（AppKit `NSMenu`）跟随系统语言；Claude 桌面版的来源标签改由客户端按语言补，
+  宿主不再吐中文。
+
+- **展示位置：浮动卡 / 侧栏底部**。窗口头新增「收进侧栏」按钮：卡片收起，左侧栏底部
+  （`sidebar.footer.action`，和 tether 插件同一个座位）出现一行 **Agent Tree**，带待处理 /
+  在跑 / 定时的计数徽标与完整 tooltip；点这一行在主内容区打开一整页（全宽、像 Settings 页，
+  不是弹窗）。页面里是同一棵树 + 皮肤 + 检查更新，点 × / `Esc` 回到对话，点行跳会话并收起页面。
+  选择存在 `localStorage` 的 `dsh-agent-tree:placement`，刷新后保持；foot 模式不会自己弹出卡片或页面。
+  底部这一行的行/按钮/文字类名与 data-* 属性从「设置」触发行现抄（同 tether fork 的参照行做法，
+  MutationObserver 跟随收起/展开与登录形态），抄不到时才用自带兜底样式。
+
 ## 0.1.7 — 2026-11-01
 
 - **桌面浮窗拖拽修好**：0.1.6 的页面 JS 拖动在 WKWebView 里不可靠（窗口未激活时第一下被

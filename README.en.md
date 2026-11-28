@@ -86,10 +86,21 @@ dsh plugin --profile web add "$PWD"
 | `├─ ● claude  proj-alpha        12m 3%` | a local claude CLI process in `proj-alpha`, 12 min, 3% CPU |
 | `会话 6 · 子代理 3 · 运行中 5（live）` | self-check line: sessions / subagents / running; `live` = official realtime status stream |
 
-The UI strings are Chinese for now (DSH itself is Chinese-first); a locale pass is welcome — the copy lives in one
-`labels` object in `client.js`.
+The card follows the DSH language (English / 简体中文). Every visible string goes through `t()` in `client.js`, and the
+dictionaries are registered with the client locale service under the `dsh-agent-tree` namespace, so switching the
+language in **Settings → General → Language** updates the card live. The desktop dock shell follows the system
+language. Adding a language is one dictionary in `client.js` plus a `locale/<lang>.json` for the plugin page.
 
 Click a row to jump to that session; drag the header to move the card; click `▾/▸` to collapse. Click the **spinner** button in the header to check npm once for the latest release (`latest` is cached for 30 minutes); a small dot appears on the button when an update exists.
+
+## Placement: floating card or sidebar foot
+
+The tree can live in two places, switched by the **sidebar button** in the card header:
+
+- **Floating card** (default) — the 288px card in a corner, draggable, collapsing to a capsule.
+- **Sidebar foot** — a compact **Agent Tree** row at the bottom of the left sidebar (next to Settings, like the tether plugin). The card disappears; clicking the row opens a full-width **page** in the main column, like a Settings page (not a pop-up), with the tree, skins and update check. Close it with the × button or `Esc`, and you are back on the conversation; clicking a row opens that session and closes the page. The row copies the live Settings trigger row's classes and icon metrics (the same reference-copy technique as the tether fork), so it matches the sidebar in both wide and rail states instead of carrying custom chrome.
+
+The sidebar-foot row carries the same status as the minimized capsule: a count badge shows waiting sessions (amber), otherwise running agents (green), otherwise scheduled tasks (gray), and the tooltip gives the full `waiting · running · scheduled` summary. The choice is persisted in `localStorage` (`dsh-agent-tree:placement`) and survives reloads; foot mode never floats a card and never opens the page by itself — you open it from the row. The desktop dock shell keeps receiving frames in both modes.
 
 ## Skins
 

@@ -496,7 +496,8 @@ export function codexThreadsUnder(metas, rootId, now) {
       if (out.length >= MAX_THREADS) return;
       const idle = Math.max(0, Math.round((now - meta.mtime) / 1000));
       out.push({
-        nickname: meta.nickname || baseName(meta.agentPath) || '子对话',
+        // 没昵称也没 agent 路径时留空：行名由客户端按界面语言补（多语言）。
+        nickname: meta.nickname || baseName(meta.agentPath) || '',
         agentPath: meta.agentPath || '',
         depth,
         idleSeconds: idle,
@@ -620,12 +621,12 @@ export async function snapshot() {
   return payload;
 }
 
-/** 一行能看懂的来源标签：项目目录 > 显式 --cwd > Claude 桌面版 > 桌面端 backend > 空。 */
+/** 一行能看懂的来源标签：项目目录 > 显式 --cwd > 桌面端 backend > 空。
+ *  Claude 桌面版没有目录可显示，返回空串——客户端会按语言写「Claude 桌面版」。 */
 export function displayLabel(command, cwd) {
   if (typeof cwd === 'string' && cwd !== '' && cwd !== '/') return baseName(cwd);
   const explicit = argCwd(command);
   if (explicit !== '') return baseName(explicit);
-  if (isClaudeDesktop(command)) return 'Claude 桌面版';
   if (/CodexCLI\.app|ChatGPT\.app/.test(String(command || ''))) return 'ChatGPT';
   return '';
 }
