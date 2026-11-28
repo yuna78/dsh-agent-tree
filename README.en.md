@@ -86,8 +86,10 @@ dsh plugin --profile web add "$PWD"
 | `├─ ● claude  proj-alpha        12m 3%` | a local claude CLI process in `proj-alpha`, 12 min, 3% CPU |
 | `会话 6 · 子代理 3 · 运行中 5（live）` | self-check line: sessions / subagents / running; `live` = official realtime status stream |
 
-The UI strings are Chinese for now (DSH itself is Chinese-first); a locale pass is welcome — the copy lives in one
-`labels` object in `client.js`.
+The card follows the DSH language (English / 简体中文). Every visible string goes through `t()` in `client.js`, and the
+dictionaries are registered with the client locale service under the `dsh-agent-tree` namespace, so switching the
+language in **Settings → General → Language** updates the card live. The desktop dock shell follows the system
+language. Adding a language is one dictionary in `client.js` plus a `locale/<lang>.json` for the plugin page.
 
 Click a row to jump to that session; drag the header to move the card; click `▾/▸` to collapse. Click the **spinner** button in the header to check npm once for the latest release (`latest` is cached for 30 minutes); a small dot appears on the button when an update exists.
 

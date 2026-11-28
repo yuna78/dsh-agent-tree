@@ -206,6 +206,41 @@ if (!client.includes('https://registry.npmjs.org/dsh-plugin-agent-tree/latest'))
   fail('client.js 少了 npm registry 的 latest 地址（检查更新用）');
 }
 
+// --------------------------------------------------- 3.5 语言资源（多语言）
+// 插件市场/插件页读的是 locale/*.json 里的 meta；这里只查「文件在 + 导出对 + 字段全」，
+// 具体中英字典是否对齐由单测覆盖。
+const LOCALES = ['en', 'zh'];
+if (!pkg.exports || !pkg.exports['./locale/*.json']) {
+  fail('package.json 的 exports 缺 ./locale/*.json —— 插件页读不到标题/说明');
+}
+for (const locale of LOCALES) {
+  const path = `locale/${locale}.json`;
+  if (!existsSync(join(ROOT, path))) {
+    fail(`缺语言资源：${path}`);
+    continue;
+  }
+  if (!(pkg.files || []).includes(path)) fail(`package.json 的 files 没带 ${path}，npm 包里会没有它`);
+  let meta = null;
+  try {
+    meta = JSON.parse(read(path)).meta;
+  } catch (error) {
+    fail(`${path} 不是合法 JSON：${error.message}`);
+    continue;
+  }
+  if (!meta || typeof meta.title !== 'string' || meta.title.trim() === '') fail(`${path} 缺 meta.title`);
+  if (!meta || typeof meta.description !== 'string' || meta.description.length < 20) {
+    fail(`${path} 的 meta.description 太短，插件页看不清用途`);
+  }
+  if (meta && meta.detail !== undefined) {
+    if (typeof meta.detail !== 'string' || !meta.detail.endsWith('.md')) fail(`${path} 的 meta.detail 必须以 .md 结尾`);
+    else if (!existsSync(join(ROOT, meta.detail))) fail(`${path} 的 meta.detail 指向不存在的文件：${meta.detail}`);
+  }
+}
+if (!client.includes("LOCALE_NS = 'dsh-agent-tree'")) fail('client.js 少了客户端 locale 命名空间（LOCALE_NS）');
+if (!client.includes('ctx.get') || !client.includes('attachLocale')) {
+  fail('client.js 没有接入 DSH 客户端 locale 服务（attachLocale）');
+}
+
 // ------------------------------------------------------------- 4. 宿主半部
 const host = read('index.js');
 const HOST_MARKERS = [

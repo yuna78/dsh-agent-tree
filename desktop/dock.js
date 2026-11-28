@@ -14,10 +14,30 @@
 (function () {
   'use strict';
 
+  // 桌面壳没有 DSH 的 locale 服务：按系统语言（WebKit 的 navigator.language）取文案。
+  const shellLanguage = (() => {
+    const nav = typeof navigator === 'object' && navigator ? navigator : {};
+    const tags = Array.isArray(nav.languages) && nav.languages.length > 0 ? nav.languages : [nav.language];
+    for (const tag of tags) {
+      if (typeof tag === 'string' && tag !== '') return tag.toLowerCase().indexOf('zh') === 0 ? 'zh' : 'en';
+    }
+    return 'zh';
+  })();
+  const shellText = (en, zh) => (shellLanguage === 'zh' ? zh : en);
+  document.documentElement.lang = shellLanguage === 'zh' ? 'zh-CN' : 'en';
+
   const client = window.__DSH_AGENT_TREE_CLIENT__;
   if (!client || !client.__test) {
-    document.body.textContent = 'client.js 没加载起来（桌面壳文件不全，重新 npm run dock:build）';
+    document.body.textContent = shellText(
+      'client.js did not load (the desktop shell files are incomplete; re-run npm run dock:build)',
+      'client.js 没加载起来（桌面壳文件不全，重新 npm run dock:build）',
+    );
     return;
+  }
+
+  const offlineStatus = document.getElementById('dock-status');
+  if (offlineStatus) {
+    offlineStatus.textContent = shellText('Waiting for the DSH page…', '等待 DSH 页面连接…');
   }
   const React = window.React;
   const ReactDOM = window.ReactDOM;

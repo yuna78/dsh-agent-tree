@@ -659,11 +659,13 @@ final class ShellController: NSObject, NSApplicationDelegate, WKNavigationDelega
     /// 右键菜单：和页面里那套菜单同样的三个动作，但由 AppKit 画（更符合原生窗口）。
     private func showNativeMenu() {
         let menu = NSMenu()
-        let focus = NSMenuItem(title: "打开 DSH", action: #selector(menuFocus), keyEquivalent: "")
+        // 跟随系统语言：中文系统给中文菜单，其它语言给英文（和卡片里的文案一致）。
+        let zh = Locale.preferredLanguages.first?.lowercased().hasPrefix("zh") ?? false
+        let focus = NSMenuItem(title: zh ? "打开 DSH" : "Open DSH", action: #selector(menuFocus), keyEquivalent: "")
         focus.target = self
-        let reset = NSMenuItem(title: "复位位置", action: #selector(menuReset), keyEquivalent: "")
+        let reset = NSMenuItem(title: zh ? "复位位置" : "Reset position", action: #selector(menuReset), keyEquivalent: "")
         reset.target = self
-        let quit = NSMenuItem(title: "退出浮窗", action: #selector(menuQuit), keyEquivalent: "")
+        let quit = NSMenuItem(title: zh ? "退出浮窗" : "Quit dock", action: #selector(menuQuit), keyEquivalent: "")
         quit.target = self
         for item in [focus, reset, quit] {
             menu.addItem(item)

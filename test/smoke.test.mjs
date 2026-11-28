@@ -120,7 +120,7 @@ test('client bundle loads and exposes apply/inject', () => {
   assert.ok(clientModule, 'module should be registered on window.__ModuleLoader__');
   assert.equal(clientModule.id, 'dsh-plugin-agent-tree');
   assert.equal(typeof clientModule.apply, 'function');
-  assert.deepEqual(clientModule.inject, ['sessions', 'slots', 'workspaces', 'remote', 'uiWorkspace']);
+  assert.deepEqual(clientModule.inject, ['sessions', 'slots', 'workspaces', 'remote', 'uiWorkspace', 'locale']);
 });
 
 test('apply mounts exactly one mini overlay (no main panel, no sidebar tab)', () => {
@@ -1214,4 +1214,187 @@ test('宿主 apply 注册的三条路由：鉴权 / 方法 / 壳握手全按约�
   assert.equal(fencedPublish.statusCode, 401, '浏览器发布必须带 DSH 凭证，token 不顶替 cookie');
 
   for (const dispose of disposers) dispose();
+});
+
+// ---------------------------------------------------------------- 多语言（i18n）
+
+test('i18n：中英字典 key 一一对应，占位符一致，英文里没有残留中文', () => {
+  const { I18N, LOCALE_NS } = clientModule.__test;
+  assert.equal(LOCALE_NS, 'dsh-agent-tree', 'locale 命名空间跟着包名走');
+  const zhKeys = Object.keys(I18N.zh).sort();
+  const enKeys = Object.keys(I18N.en).sort();
+  assert.deepEqual(zhKeys, enKeys, '中英字典的 key 必须完全对齐（缺一句就是英文里露中文）');
+  const placeholders = (text) => (String(text).match(/\{(\w+)\}/g) || []).sort().join(',');
+  for (const key of enKeys) {
+    assert.equal(placeholders(I18N.zh[key]), placeholders(I18N.en[key]), `占位符不一致：${key}`);
+  }
+  const han = /[\u3400-\u9fff]/;
+  for (const [key, value] of Object.entries(I18N.en)) {
+    assert.equal(typeof value, 'string');
+    assert.ok(value.length > 0, `英文文案不能为空：${key}`);
+    assert.doesNotMatch(value, han, `英文文案里不能有中文：${key}`);
+  }
+  for (const [key, value] of Object.entries(I18N.zh)) {
+    assert.ok(value.length > 0, `中文文案不能为空：${key}`);
+  }
+  // 产品名 / CLI 名不翻译；time.* / tree.* 是嵌在行里的小片段（"just now"、"subagent"），保持小写。
+  for (const key of enKeys) {
+    if (/^skin\.|^proc\.|^time\.|^tree\./.test(key) || I18N.en[key].startsWith('npm ')) continue;
+    assert.match(I18N.en[key], /^[A-Z0-9+{]/, `英文文案首字母要大写：${key}`);
+  }
+});
+
+test('i18n：没有 locale 服务时按窗口语言选字典，切到英文后所有文案跟着变', () => {
+  const { detectLocaleId, t, tn, setActiveLocale, checkedAgoLabel, updateButtonTitle, workspaceLabel, getSkins, scheduleMark } =
+    clientModule.__test;
+  assert.equal(detectLocaleId(), 'zh', 'Node 单测的假 window 没有 navigator → 保持原来的中文');
+
+  setActiveLocale('en');
+  try {
+    assert.equal(t('headline.waiting', { count: 2 }), '2 waiting');
+    assert.equal(
+      t('stats.line', { total: 8, subagents: 4, running: 6, mode: 'live' }),
+      'Sessions 8 · Subagents 4 · Running 6 (live)',
+    );
+    assert.equal(checkedAgoLabel(1000, 2000), 'just now');
+    assert.equal(checkedAgoLabel(1_000_000, 1_000_000 + 3 * 60 * 1000), '3 min ago');
+    assert.equal(workspaceLabel(null), 'Ungrouped');
+    assert.equal(tn('workspace.count', 1), '1 workspace', '英文单数不能写成 1 workspaces');
+    assert.equal(tn('workspace.count', 3), '3 workspaces');
+    assert.equal(tn('pill.scheduledTitle', 1), '1 scheduled task pending');
+    assert.equal(
+      tn('schedule.titleNext', 1, { time: '18:00' }),
+      '1 scheduled task, next 18:00',
+      '单数也要带上插值参数',
+    );
+    assert.equal(updateButtonTitle({ phase: 'idle', latest: '' }, false), 'Check for updates');
+    assert.match(updateButtonTitle({ phase: 'latest', latest: '0.1.7' }, false), /^Up to date v0\.1\.7/);
+    const title = scheduleMark({ count: 2, nextAt: Date.now() + 5 * 60 * 1000 }, Date.now()).title;
+    assert.match(title, /^2 scheduled tasks, next /);
+    const skins = getSkins();
+    assert.equal(skins[0].name, 'Default');
+    assert.equal(skins[0].desc, 'Follows the DSH theme');
+    const han = /[\u3400-\u9fff]/;
+    assert.doesNotMatch(
+      skins.map((skin) => `${skin.name}${skin.desc}`).join(''),
+      han,
+      '内置皮肤名/说明也要有英文',
+    );
+  } finally {
+    setActiveLocale('zh');
+  }
+  assert.equal(t('headline.waiting', { count: 2 }), '2 待处理');
+  assert.equal(workspaceLabel(null), '未分组');
+  assert.equal(checkedAgoLabel(1000, 2000), '刚刚');
+});
+
+test('i18n：英文卡片渲染出来标题、胶囊 aria、行文案都是英文', () => {
+  const { MiniInner, setActiveLocale } = clientModule.__test;
+  const collect = (node, out = []) => {
+    if (node === null || node === undefined) return out;
+    if (typeof node === 'string' || typeof node === 'number') {
+      out.push(String(node));
+      return out;
+    }
+    if (Array.isArray(node)) {
+      for (const child of node) collect(child, out);
+      return out;
+    }
+    if (typeof node === 'object') {
+      const props = node.props || {};
+      for (const [key, value] of Object.entries(props)) {
+        if (key === 'title' || key === 'aria-label' || key === 'aria-description') collect(value, out);
+      }
+      collect(node.children, out);
+    }
+    return out;
+  };
+  const tree = {
+    running: 2,
+    waiting: 1,
+    scheduled: 1,
+    stats: { total: 5, subagents: 2, runningLive: 2 },
+    groups: [{ id: 'w1', label: 'proj-alpha', items: [] }],
+  };
+  setActiveLocale('en');
+  try {
+    const card = MiniInner({
+      tree,
+      onOpen() {},
+      mode: 'live',
+      processes: [],
+      instances: [],
+      sessions: { ids: [], byId: {} },
+      statuses: new Map(),
+    });
+    const text = collect(card).join('\n');
+    assert.match(text, /1 waiting/);
+    assert.match(text, /Hold to drag/);
+    assert.match(text, /Switch skin/);
+    assert.match(text, /Collapse to pill/);
+    assert.match(text, /This DSH instance/);
+    assert.doesNotMatch(text, /[\u3400-\u9fff]/);
+  } finally {
+    setActiveLocale('zh');
+  }
+});
+
+test('i18n：有客户端 locale 服务时注册字典、跟随服务语言、卸载时摘掉', () => {
+  const { t, setActiveLocale } = clientModule.__test;
+  setActiveLocale('zh');
+  const calls = [];
+  const dicts = {};
+  const listeners = new Set();
+  const effects = [];
+  let active = 'en';
+  const service = {
+    register(ns, entries) {
+      calls.push(['register', ns, Object.keys(entries).sort()]);
+      for (const [locale, dict] of Object.entries(entries)) dicts[locale] = dict;
+      return () => calls.push(['unregister', ns]);
+    },
+    bind(ns) {
+      calls.push(['bind', ns]);
+      return (key, params) => {
+        const text = (dicts[active] || {})[key] ?? key;
+        if (!params) return text;
+        return text.replace(/\{(\w+)\}/g, (match, name) =>
+          Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : match,
+        );
+      };
+    },
+    getLocale() {
+      return { active, locales: [], revision: 0 };
+    },
+    subscribe(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+  };
+  const ctx = {
+    ...fakeCtx,
+    get: (name) => (name === 'locale' ? service : undefined),
+    effect: (fn) => {
+      const dispose = fn();
+      effects.push(dispose);
+      return dispose;
+    },
+  };
+
+  clientModule.apply(ctx);
+  assert.deepEqual(
+    calls.find(([kind]) => kind === 'register'),
+    ['register', 'dsh-agent-tree', ['en', 'zh']],
+    '把中英字典整包注册进 dsh-agent-tree 命名空间',
+  );
+  assert.deepEqual(calls.find(([kind]) => kind === 'bind'), ['bind', 'dsh-agent-tree']);
+  assert.equal(t('headline.waiting', { count: 2 }), '2 waiting', '服务语言是英文时走服务字典');
+
+  active = 'zh';
+  for (const listener of listeners) listener();
+  assert.equal(t('headline.waiting', { count: 2 }), '2 待处理', '服务切到中文后立即跟着变');
+
+  for (const dispose of effects) if (typeof dispose === 'function') dispose();
+  assert.equal(t('headline.waiting', { count: 2 }), '2 待处理', '卸载后回退到插件自己的字典');
+  setActiveLocale('zh');
 });
